@@ -4,7 +4,7 @@ import bpy
 class ACPanelMixamo(bpy.types.Panel):
     """N panel for Mixamo rigging tools."""
     bl_label = 'Mixamo Tools'
-    bl_idname = 'ACPanelMixamo'
+    bl_idname = 'AC_PT_mixamo'
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = 'Assetto Corsa'
@@ -20,7 +20,7 @@ class ACPanelMixamo(bpy.types.Panel):
 class ACPanelCharacter(bpy.types.Panel):
     """N panel for character tools."""
     bl_label = 'Character Tools'
-    bl_idname = 'ACPanelCharacter'
+    bl_idname = 'AC_PT_character'
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = 'Assetto Corsa'
@@ -67,7 +67,7 @@ class ACPanelTrack(bpy.types.Panel):
 class ACPanelExport(bpy.types.Panel):
     """N panel for export tools."""
     bl_label = 'Export Tools'
-    bl_idname = 'ACPanelExport'
+    bl_idname = 'AC_PT_export'
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = 'Assetto Corsa'
