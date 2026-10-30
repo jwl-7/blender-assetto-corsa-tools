@@ -1,5 +1,6 @@
 import bpy
 from typing import Any
+from .action_utils import get_channelbags
 
 
 def fix_scale(obj: Any) -> str:
@@ -17,18 +18,16 @@ def fix_scale(obj: Any) -> str:
         scaled_count = 0
 
         # scale
-        for layer in getattr(action, 'layers', []):
-            for strip in getattr(layer, 'strips', []):
-                for bag in getattr(strip, 'channelbags', []):
-                    for fc in getattr(bag, 'fcurves', []):
-                        if 'location' in fc.data_path:
-                            axis = fc.array_index
-                            factor = initial_scale[axis]
-                            for kp in fc.keyframe_points:
-                                kp.co[1] *= factor
-                                kp.handle_left[1] *= factor
-                                kp.handle_right[1] *= factor
-                                scaled_count += 1
+        for bag in get_channelbags(action):
+            for fc in bag.fcurves:
+                if 'location' in fc.data_path:
+                    axis = fc.array_index
+                    factor = initial_scale[axis]
+                    for kp in fc.keyframe_points:
+                        kp.co[1] *= factor
+                        kp.handle_left[1] *= factor
+                        kp.handle_right[1] *= factor
+                        scaled_count += 1
 
         msg = f'Scaled {scaled_count} location keyframes for {obj.name}.'
     else:

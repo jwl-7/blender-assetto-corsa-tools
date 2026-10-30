@@ -1,6 +1,7 @@
 import re
 import bpy
 from typing import Any
+from .action_utils import get_channelbags
 
 MIXAMO_PREFIX = 'mixamorig:'
 NUMBERED_PREFIX_PATTERN = re.compile(r'^(mixamorig\d+:)')
@@ -26,20 +27,15 @@ def rename_anim_bones(obj: Any, find: str, replace: str) -> str:
     g_total = 0
     f_total = 0
 
-    for layer in act.layers:
-        for strip in layer.strips:
-            if hasattr(strip, 'channelbags'):
-                for bag in strip.channelbags:
-                    if hasattr(bag, 'groups'):
-                        for grp in bag.groups:
-                            if find in grp.name:
-                                grp.name = grp.name.replace(find, replace)
-                                g_total += 1
-                    if hasattr(bag, 'fcurves'):
-                        for fc in bag.fcurves:
-                            if find in fc.data_path:
-                                fc.data_path = fc.data_path.replace(find, replace)
-                                f_total += 1
+    for bag in get_channelbags(act):
+        for grp in bag.groups:
+            if find in grp.name:
+                grp.name = grp.name.replace(find, replace)
+                g_total += 1
+        for fc in bag.fcurves:
+            if find in fc.data_path:
+                fc.data_path = fc.data_path.replace(find, replace)
+                f_total += 1
 
     return f'Action: {act.name}\nGroups: {g_total}\nF-Curves: {f_total}'
 
