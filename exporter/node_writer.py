@@ -1,6 +1,7 @@
 import os
 import re
 import bmesh
+from math import radians
 from typing import Any
 from mathutils import Matrix, Vector
 from .exporter_utils import (
@@ -19,6 +20,10 @@ NODE_CLASS: dict[str, int] = {
     'Mesh': 2,
     'SkinnedMesh': 3,
 }
+
+# AC object meshes are built Y up / Z forward for ksEditor (FBX keeps local axes),
+# this undoes that rotation so convert_matrix gives the same node orientation.
+AC_OBJECT_MESH_TO_NODE: Matrix = Matrix.Rotation(radians(-90), 4, 'X')
 
 NODE_SETTINGS: tuple = (
     'lodIn',
@@ -75,7 +80,9 @@ class NodeWriter(KN5Writer):
 
     def _write_object(self, obj: Any):
         if not obj.name.startswith('__'):
-            if obj.type == 'MESH':
+            if obj.type == 'MESH' and self._is_ac_object(obj.name):
+                self._write_ac_mesh_node(obj)
+            elif obj.type == 'MESH':
                 if obj.children:
                     raise Exception(f"A mesh cannot contain children ('{obj.name}')")
                 self._write_mesh_node(obj)
@@ -121,6 +128,15 @@ class NodeWriter(KN5Writer):
         self.write_uint(node_data['childCount'])
         self.write_bool(node_data['active'])
         self.write_matrix(node_data['transform'])
+
+    def _write_ac_mesh_node(self, obj: Any):
+        """Writes an AC object mesh (start, pit, timing, ...) as a plain node, AC only reads its transform."""
+        node_data: dict[str, Any] = {}
+        node_data['name'] = obj.name
+        node_data['childCount'] = sum(1 for child in obj.children if not child.name.startswith('__'))
+        node_data['active'] = True
+        node_data['transform'] = convert_matrix(obj.matrix_local @ AC_OBJECT_MESH_TO_NODE)
+        self._write_base_node_data(node_data)
 
     def _write_mesh_node(self, obj: Any):
         divided_meshes: list['Mesh'] = self._split_object_by_materials(obj)
