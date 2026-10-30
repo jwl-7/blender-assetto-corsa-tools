@@ -81,7 +81,13 @@ def read_settings(file: str) -> dict[str, Any]:
     full_path: str = os.path.abspath(file)
     dir_name: str = os.path.dirname(full_path)
 
-    ini_matches: list[str] = glob.glob(os.path.join(dir_name, '*.ini'))
+    # prefer <name>.fbx.ini, then any fbx.ini, then any ini
+    stem: str = os.path.splitext(os.path.basename(full_path))[0]
+    ini_matches: list[str] = (
+        glob.glob(os.path.join(dir_name, glob.escape(stem) + '.fbx.ini'))
+        or sorted(glob.glob(os.path.join(dir_name, '*.fbx.ini')))
+        or sorted(glob.glob(os.path.join(dir_name, '*.ini')))
+    )
     if not ini_matches:
         return {}
 
