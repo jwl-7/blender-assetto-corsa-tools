@@ -1,0 +1,35 @@
+schema_version = "1.0.0"
+
+id = "blender_assetto_corsa_tools"
+version = "1.1.0"
+name = "Assetto Corsa (.kn5) (.ksanim)"
+tagline = "Export KN5 and KSANIM, with track and Mixamo tools for AC"
+maintainer = "JWL"
+type = "add-on"
+
+website = "https://github.com/jwl-7/blender-assetto-corsa-tools"
+
+tags = ["Import-Export", "Game Engine"]
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+copyright = [
+  "2022 Paul Greveson",
+  "2026 JWL",
+]
+
+[permissions]
+files = "Export KN5, FBX and fbx.ini, convert textures to DDS"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "/.github/",
+  ".gitignore",
+  "/*.zip",
+  "README.md",
+]

@@ -36,17 +36,16 @@ Blender add-on for Assetto Corsa modding: export cars, tracks, and characters to
 
 ## Requirements
 
-* Blender 3.0+
+* Blender 4.2+
 * [NVIDIA Texture Tools Exporter](https://developer.nvidia.com/texture-tools-exporter) (only for DDS conversion)
 
 ## Install
 
 1. Download the `blender_assetto_corsa_tools.zip` from the [latest Release](https://github.com/jwl-7/blender-assetto-corsa-tools/releases/latest).
-2. Start Blender
-3. Go to `Edit` > `Preferences` > `Add-ons`
-4. Click `Install...` and select the downloaded zip file
-5. Enable the `Assetto Corsa (.kn5) (.ksanim)` addon
-6. Press `N` and then go to `Assetto Corsa` tab
+2. Start Blender and drag the zip file into the Blender window
+    - Or go to `Edit` > `Preferences` > `Get Extensions`, click the `v` menu (top right) > `Install from Disk...` and select the zip file
+3. Make sure the `Assetto Corsa (.kn5) (.ksanim)` extension is enabled
+4. Press `N` and then go to `Assetto Corsa` tab
 
 If NVIDIA Texture Tools is not installed at the default location, set the path to `nvtt_export.exe` in the add-on preferences.
 
