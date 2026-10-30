@@ -14,34 +14,33 @@ jobs:
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       ADDON_NAME: blender_assetto_corsa_tools
+      # oldest supported version (blender_version_min in blender_manifest.toml)
+      BLENDER_VERSION: '4.2.23'
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Check Version & Syntax
+      - name: Check Version
         run: |
-          python -m compileall -q .
-          version=$(python -c "import ast; tree = ast.parse(open('__init__.py').read()); \
-            info = next(n.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'bl_info'); \
-            print('v' + '.'.join(map(str, ast.literal_eval(info)['version'])))")
-          echo "bl_info version: $version"
+          version=v$(python3 -c "import tomllib; print(tomllib.load(open('blender_manifest.toml', 'rb'))['version'])")
+          echo "manifest version: $version"
           if [[ "${{ github.ref_type }}" == "tag" && "${{ github.ref_name }}" != "$version" ]]; then
-            echo "Tag ${{ github.ref_name }} does not match bl_info version $version"
+            echo "Tag ${{ github.ref_name }} does not match manifest version $version"
             exit 1
           fi
 
-      - name: Package
+      - name: Setup Blender
         run: |
-          git archive --format=zip -9 --prefix=$ADDON_NAME/ -o $ADDON_NAME.zip HEAD -- . \
-            ':!.github' \
-            ':!.gitignore' \
-            ':!README.md'
+          series=${BLENDER_VERSION%.*}
+          curl -sSfL "https://download.blender.org/release/Blender$series/blender-$BLENDER_VERSION-linux-x64.tar.xz" \
+            | tar -xJ -C /tmp
+          echo "BLENDER=/tmp/blender-$BLENDER_VERSION-linux-x64/blender" >> $GITHUB_ENV
+
+      - name: Build & Validate Extension
+        run: |
+          $BLENDER --factory-startup --command extension build --source-dir . --output-filepath $ADDON_NAME.zip
+          $BLENDER --factory-startup --command extension validate $ADDON_NAME.zip
           unzip -l $ADDON_NAME.zip
 
       - name: Release
