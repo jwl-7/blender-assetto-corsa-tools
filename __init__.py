@@ -1,4 +1,4 @@
-from . import exporter, importer, mixamo, character, ui
+from . import exporter, importer, mixamo, character, track, ui
 from .utils import register_recursive, unregister_recursive
 
 
@@ -20,6 +20,7 @@ REGISTER_CLASSES = (
     importer,
     mixamo,
     character,
+    track,
     ui
 )
 
