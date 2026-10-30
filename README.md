@@ -1,6 +1,6 @@
 # Blender KN5/KSANIM Exporter
 
-This fork of the KN5 exporter is made to support the exporting of cars instead of tracks.
+Blender add-on for Assetto Corsa modding: export cars, tracks, and characters to KN5, animations to KSANIM, and set up tracks without ksEditor.
 
 ## Features
 
@@ -8,24 +8,36 @@ This fork of the KN5 exporter is made to support the exporting of cars instead o
 * Export blender car -> kn5
 * Export blender track -> kn5
 * Export blender anim -> ksanim
-* Process ksEditor Persistence on export
+* Process ksEditor Persistence (`fbx.ini`) on export
 * Blender mesh objects as kn5 geometry
 * Blender image textures as kn5 textures
-* Set material and object settings with JSON
 * Texture mapping with UV maps or flat mapping
 * Multiple materials per object
 * Bundle texture folder
 
+### Track Tools
+* Create AC objects: start grid, pit boxes, hotlap start, timing gates
+* Export FBX for ksEditor with the settings AC expects
+* Generate `fbx.ini` without ksEditor
+* Convert textures to DDS with NVIDIA Texture Tools
+
+### Mixamo / Character Tools
+* One-click Mixamo fix: add `acroot` bone, rename `mixamorig<N>:` bones to `mixamorig:`, fix scale
+* Add 90° rotation to an armature or to any selected objects
+* Configure character `fbx.ini` material values
+
 ## Technical
 
-* Automatically search for textures defined in `settings.json`, even when they are not bound to the node in blender
+* Automatically loads textures listed in the `fbx.ini` from the `texture` folder, even when they are not bound to a node in blender
 * Hardcoded texture slots to ensure proper mapping
 * Tangent space calculations ensures cars have proper reflections
 * Bounding sphere calculation updated for cars
+* AC objects (`AC_START_0`, `AC_PIT_0`, ...) export to kn5 as plain nodes with the correct position and direction
 
 ## Requirements
 
 * Blender 3.0+
+* [NVIDIA Texture Tools Exporter](https://developer.nvidia.com/texture-tools-exporter) (only for DDS conversion)
 
 ## Install
 
@@ -33,25 +45,45 @@ This fork of the KN5 exporter is made to support the exporting of cars instead o
 2. Start Blender
 3. Go to `Edit` > `Preferences` > `Add-ons`
 4. Click `Install...` and select the downloaded zip file
-5. Enable the `Assetto Corsa (.kn5) (.ks)` addon
+5. Enable the `Assetto Corsa (.kn5) (.ksanim)` addon
 6. Press `N` and then go to `Assetto Corsa` tab
+
+If NVIDIA Texture Tools is not installed at the default location, set the path to `nvtt_export.exe` in the add-on preferences.
 
 ## Usage
 
-### Cars / Tracks
+### Tracks (without ksEditor)
+1. Save the `.blend` in the folder the track will be exported to
+2. In `Track Tools`, place the 3D cursor and add AC objects
+    - The first start / pit is placed at the 3D cursor (rotate the cursor to set the direction), the next ones are placed behind it
+    - The triangle tip points in the driving direction
+3. Click `Convert Textures to DDS` (writes the `/texture` folder)
+4. Click `Generate fbx.ini`
+    - Image textures are listed as `<image name>.dds`, materials without an image texture get a solid color `<material name>.dds`, AC objects use `NULL.dds`
+    - Materials without shader properties get `ksPerPixel` track defaults (`ksAmbient`, `ksDiffuse`, `ksSpecular` = 0.2, `ksSpecularEXP` = 10)
+    - If the `fbx.ini` already exists, existing materials and nodes keep their values
+5. Go to `File` > `Export` > `Assetto Corsa 3D (.kn5)` and export to the same folder
+
+### Tracks (with ksEditor)
+1. Follow steps 1 - 3 above
+2. Click `Export FBX for ksEditor` (also writes `<name>.fbx.ini` by default)
+3. Open the FBX in `ksEditor`, adjust, and save the kn5
+
+### Cars
 1. Open up `ksEditor`
 2. Go to `File` > `Open FBX` and load car FBX
 3. Go to `File` > `Save Persistence` (generates `fbx.ini`)
 4. Close `ksEditor`
 5. Open `Blender`
 6. Ensure the following are in the same folder where the `KN5` will be exported:
-  - `settings.json`
-  - `/texture` folder
+    - `fbx.ini`
+    - `/texture` folder
 7. Go to `File` > `Export` > `Assetto Corsa 3D (.kn5)`
 
 ### Animations
 1. Import `.fbx`
-2. Create a root bone on the armature (ex: `acroot`)
+2. For Mixamo rigs, select the armature and click `One-Click Mixamo Fix`
+    - Otherwise, create a root bone on the armature (ex: `acroot`)
 3. Go to `File` > `Export` > `Assetto Corsa Animation (.ksanim)`
 
 ## Credits
@@ -59,3 +91,4 @@ This fork of the KN5 exporter is made to support the exporting of cars instead o
 - Thomas Hagnhofer: [KN5 Exporter](https://site.hagn.io/assettocorsa/blender-kn5-exporter)
 - N Murdoch: [KSANIM Exporter](https://www.overtake.gg/downloads/blender-ksanim-knh-exporter.30388/)
 - Paul Greveson: [AC Tools](https://github.com/moppius/blender-assetto-corsa-tools)
+- Phineas Engl: AC Tools Blender extension (track objects and FBX export)
