@@ -1,5 +1,9 @@
+import re
 import bpy
 from typing import Any
+
+MIXAMO_PREFIX = 'mixamorig:'
+NUMBERED_PREFIX_PATTERN = re.compile(r'^(mixamorig\d+:)')
 
 
 def rename_rig_bones(obj: Any, find: str, replace: str) -> str:
@@ -47,3 +51,15 @@ def rename_bones(obj: Any, find: str, replace: str) -> str:
     bpy.context.view_layer.update()
 
     return f'Changed: {find} -> {replace}\n{bone_report}\n{anim_report}'
+
+def normalize_mixamo_prefix(obj: Any) -> str:
+    """Renames numbered Mixamo prefixes (mixamorig1:, mixamorig5:, ...) to mixamorig:."""
+    prefixes = sorted({
+        m.group(1) for bone in obj.data.bones
+        if (m := NUMBERED_PREFIX_PATTERN.match(bone.name))
+    })
+
+    if not prefixes:
+        return f'No numbered prefixes found, bones already use {MIXAMO_PREFIX}'
+
+    return '\n'.join(rename_bones(obj, prefix, MIXAMO_PREFIX) for prefix in prefixes)

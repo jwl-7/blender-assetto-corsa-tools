@@ -10,6 +10,8 @@ class ACPanelMixamo(bpy.types.Panel):
     bl_category = 'Assetto Corsa'
 
     def draw(self, context: bpy.types.Context):
+        self.layout.operator('mixamo.fix_all', text='One-Click Mixamo Fix', icon='SHADERFX')
+        self.layout.separator()
         self.layout.operator('mixamo.add_acroot', text='Add acroot Bone')
         self.layout.operator('mixamo.rename_rig_bones', text='Rename Rig Bones')
         self.layout.operator('mixamo.fix_scale', text='Fix Scale')

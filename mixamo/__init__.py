@@ -101,8 +101,8 @@ class RenameMixamoBones(bpy.types.Operator):
     bl_label = 'Rename Mixamo Rig Bones'
     bl_options = { 'REGISTER', 'UNDO' }
 
-    find: StringProperty(name='Find', default='mixamorig')
-    replace: StringProperty(name='Replace', default='mixamorig')
+    find: StringProperty(name='Find', default='mixamorig1:')
+    replace: StringProperty(name='Replace', default='mixamorig:')
 
     def execute(self, context: bpy.types.Context) -> set:
         obj = context.active_object
@@ -161,12 +161,51 @@ class FixMixamoScale(bpy.types.Operator):
         return { 'FINISHED' }
 
 
+class FixMixamoAll(bpy.types.Operator):
+    """Add acroot bone, rename mixamorig<N>: bones to mixamorig:, and fix scale in one step."""
+    bl_idname = 'mixamo.fix_all'
+    bl_label = 'One-Click Mixamo Fix'
+    bl_options = { 'REGISTER', 'UNDO' }
+
+    def execute(self, context: bpy.types.Context) -> set:
+        obj = context.active_object
+
+        if not obj or obj.type != 'ARMATURE':
+            bpy.ops.mixamo.report_message(
+                'INVOKE_DEFAULT',
+                is_error=True,
+                title='Mixamo fix failed',
+                message='No armature selected. Please select an armature and try again.'
+            )
+            return { 'CANCELLED' }
+
+        success = True
+        bpy.ops.object.mode_set(mode='EDIT')
+        if obj.data.edit_bones.get('acroot'):
+            acroot_msg = 'acroot bone already exists, skipped.'
+        else:
+            acroot_msg, success = acroot_adder.add_acroot(obj)
+        bpy.ops.object.mode_set(mode='OBJECT')
+
+        rename_msg = bone_renamer.normalize_mixamo_prefix(obj)
+        scale_msg = scale_fixer.fix_scale(obj)
+
+        bpy.ops.mixamo.report_message(
+            'INVOKE_DEFAULT',
+            is_error=not success,
+            title='Mixamo fix',
+            message=f'[acroot]\n{acroot_msg}\n\n[rename]\n{rename_msg}\n\n[scale]\n{scale_msg}'
+        )
+        return { 'FINISHED' }
+
+
 REGISTER_CLASSES: tuple = (
     ReportOperator,
     CopyClipboardButtonOperator,
     AddAcroot,
     RenameMixamoBones,
-    FixMixamoScale
+    FixMixamoScale,
+    FixMixamoAll
 )
 
 
