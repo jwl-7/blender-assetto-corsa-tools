@@ -22,3 +22,29 @@ def add_armature_rotation(context: Any) -> tuple[bool, str]:
     obj.rotation_euler[0] += radians(90)
 
     return True, 'Added 90° rotation to armature.'
+
+
+def add_object_rotation(context: Any) -> tuple[bool, str]:
+    """Adds 90° X rotation to all selected objects using the same 'sandwich' method."""
+    objects = list(context.selected_objects)
+
+    if not objects:
+        return False, 'No objects selected.'
+
+    if context.mode != 'OBJECT':
+        bpy.ops.object.mode_set(mode='OBJECT')
+
+    for obj in objects:
+        obj.rotation_euler[0] -= radians(90)
+
+    try:
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    except RuntimeError as e:
+        for obj in objects:
+            obj.rotation_euler[0] += radians(90)
+        return False, f'Could not apply rotation:\n{e}'
+
+    for obj in objects:
+        obj.rotation_euler[0] += radians(90)
+
+    return True, f'Added 90° rotation to {len(objects)} object(s).'

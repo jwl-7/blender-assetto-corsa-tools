@@ -22,6 +22,23 @@ class ArmatureRotator(bpy.types.Operator):
         return { 'FINISHED' } if success else { 'CANCELLED' }
 
 
+class ObjectRotator(bpy.types.Operator):
+    """Add 90° rotation to all selected objects while keeping same orientation."""
+    bl_idname = 'character.rotate_objects'
+    bl_label = 'Add 90° rotation to selected objects'
+    bl_options = { 'REGISTER', 'UNDO' }
+
+    def execute(self, context: bpy.types.Context) -> set:
+        success, msg = armature_rotator.add_object_rotation(context)
+        bpy.ops.character.report_message(
+            'INVOKE_DEFAULT',
+            is_error=not success,
+            title='Object Rotation',
+            message=msg
+        )
+        return { 'FINISHED' } if success else { 'CANCELLED' }
+
+
 class CharacterProcessFBXINI(bpy.types.Operator, ImportHelper):
     """Set texture properties in a KsEditor FBX INI persistence file."""
     bl_idname = 'character.fbx_ini'
@@ -95,6 +112,7 @@ class ReportOperator(bpy.types.Operator):
 REGISTER_CLASSES: tuple = (
     ReportOperator,
     ArmatureRotator,
+    ObjectRotator,
     CharacterProcessFBXINI,
     TextureReportOperator
 )
