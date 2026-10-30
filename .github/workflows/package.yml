@@ -1,0 +1,65 @@
+name: Blender Assetto Corsa Tools Package & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      ADDON_NAME: blender_assetto_corsa_tools
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check Version & Syntax
+        run: |
+          python -m compileall -q .
+          version=$(python -c "import ast; tree = ast.parse(open('__init__.py').read()); \
+            info = next(n.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'bl_info'); \
+            print('v' + '.'.join(map(str, ast.literal_eval(info)['version'])))")
+          echo "bl_info version: $version"
+          if [[ "${{ github.ref_type }}" == "tag" && "${{ github.ref_name }}" != "$version" ]]; then
+            echo "Tag ${{ github.ref_name }} does not match bl_info version $version"
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          git archive --format=zip -9 --prefix=$ADDON_NAME/ -o $ADDON_NAME.zip HEAD -- . \
+            ':!.github' \
+            ':!.gitignore' \
+            ':!README.md'
+          unzip -l $ADDON_NAME.zip
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          files: ${{ env.ADDON_NAME }}.zip
+          draft: true
+          prerelease: false
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Artifact
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ADDON_NAME }}
+          path: ${{ env.ADDON_NAME }}.zip
