@@ -8,6 +8,24 @@ import re
 from typing import Any
 
 
+def parse_ini(filepath: str) -> dict[str, dict[str, str]]:
+    """Parses an INI file into a nested dictionary structure."""
+    sections: dict[str, dict[str, str]] = {}
+    current = None
+    with open(filepath, 'r', encoding='utf-8', errors='replace') as f:
+        for raw_line in f:
+            line = raw_line.strip()
+            if not line or line.startswith(';') or line.startswith('//'):
+                continue
+            if line.startswith('[') and line.endswith(']'):
+                current = line[1:-1]
+                sections.setdefault(current, {})
+            elif '=' in line and current is not None:
+                key, _, value = line.partition('=')
+                sections[current][key.strip()] = value.strip()
+    return sections
+
+
 class FBXINIReader:
     def __init__(self, filepath: str):
         self.filepath = filepath
@@ -15,19 +33,7 @@ class FBXINIReader:
         self.json_data: dict[str, Any] = {}
 
     def parse_ini(self):
-        """Parses an INI file into a nested dictionary structure."""
-        current = None
-        with open(self.filepath, 'r', encoding='utf-8', errors='replace') as f:
-            for raw_line in f:
-                line = raw_line.strip()
-                if not line or line.startswith(';') or line.startswith('//'):
-                    continue
-                if line.startswith('[') and line.endswith(']'):
-                    current = line[1:-1]
-                    self.sections.setdefault(current, {})
-                elif '=' in line and current is not None:
-                    key, _, value = line.partition('=')
-                    self.sections[current][key.strip()] = value.strip()
+        self.sections = parse_ini(self.filepath)
 
     def parse_float(self, s: Any) -> float:
         """Converts a string or object to a float, returning 0.0 on failure."""

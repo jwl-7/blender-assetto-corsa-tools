@@ -13,56 +13,6 @@ from .ksanim_writer import KSAnimWriter, KNHWriter
 from ..utils.constants import KN5_HEADER_BYTES
 
 
-class ReportOperator(bpy.types.Operator):
-    """Operator to display export results or errors in a popup."""
-    bl_idname = 'kn5.report_message'
-    bl_label = 'Export report'
-
-    is_error: BoolProperty()
-    title: StringProperty()
-    message: StringProperty()
-
-    def execute(self, context: bpy.types.Context) -> set:
-        if self.is_error:
-            self.report({ 'WARNING' }, self.message)
-        else:
-            self.report({ 'INFO' }, self.message)
-        return { 'FINISHED' }
-
-    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set:
-        self.execute(context)
-        return context.window_manager.invoke_popup(self, width=600)
-
-    def draw(self, context: bpy.types.Context):
-        if self.is_error:
-            self.layout.alert = True
-        row: bpy.types.UILayout = self.layout.row()
-        row.alignment = 'CENTER'
-        row.label(text=self.title)
-        for line in self.message.splitlines():
-            row = self.layout.row()
-            line = line.replace('\t', ' ' * 4)
-            row.label(text=line)
-        row = self.layout.row()
-        row.operator('kn5.report_clipboard').content = self.message
-
-
-class CopyClipboardButtonOperator(bpy.types.Operator):
-    """Utility operator to copy report text to system clipboard."""
-    bl_idname = 'kn5.report_clipboard'
-    bl_label = 'Copy to clipboard'
-
-    content: StringProperty()
-
-    def execute(self, context: bpy.types.Context) -> set:
-        context.window_manager.clipboard = self.content
-        return { 'FINISHED' }
-
-    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set:
-        self.execute(context)
-        return { 'FINISHED' }
-
-
 class KN5FileWriter(KN5Writer):
     def __init__(
         self,
@@ -128,7 +78,7 @@ class ExportKN5(bpy.types.Operator, ExportHelper):
                     self.filepath,
                     warnings
                 ).write()
-                bpy.ops.kn5.report_message(
+                bpy.ops.ac.report_message(
                     'INVOKE_DEFAULT',
                     is_error=False,
                     title='Exported successfully',
@@ -140,7 +90,7 @@ class ExportKN5(bpy.types.Operator, ExportHelper):
                 os.remove(self.filepath)
             except Exception as _:
                 pass
-            bpy.ops.kn5.report_message(
+            bpy.ops.ac.report_message(
                 'INVOKE_DEFAULT',
                 is_error=True,
                 title='Export failed',
@@ -199,7 +149,7 @@ class ExportKSAnim(bpy.types.Operator, ExportHelper):
                         self.fix_bone_rotation,
                         warnings
                     ).write()
-            bpy.ops.kn5.report_message(
+            bpy.ops.ac.report_message(
                 'INVOKE_DEFAULT',
                 is_error=False,
                 title='Exported successfully',
@@ -211,7 +161,7 @@ class ExportKSAnim(bpy.types.Operator, ExportHelper):
                 os.remove(self.filepath)
             except Exception as _:
                 pass
-            bpy.ops.kn5.report_message(
+            bpy.ops.ac.report_message(
                 'INVOKE_DEFAULT',
                 is_error=True,
                 title='Export failed',
@@ -227,8 +177,6 @@ def menu_func(self, context: bpy.types.Context):
 
 
 REGISTER_CLASSES: tuple = (
-    ReportOperator,
-    CopyClipboardButtonOperator,
     ExportKN5,
     ExportKSAnim
 )

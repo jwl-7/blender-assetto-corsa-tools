@@ -12,6 +12,7 @@ import re
 import bpy
 from typing import Any
 from .exporter_utils import get_texture_nodes
+from ..importer.fbxini_reader import parse_ini
 
 NULL_TEXTURE = 'NULL.dds'
 AC_OBJECT_MATERIAL = 'AC_OBJECT'
@@ -189,21 +190,11 @@ def read_existing(filepath: str) -> tuple[dict[str, list[tuple[str, str]]], dict
     if not os.path.exists(filepath):
         return materials, nodes
 
-    current: list[tuple[str, str]] | None = None
-    current_name: str | None = None
-    with open(filepath, 'r', encoding='utf-8', errors='replace') as f:
-        for raw_line in f:
-            line = raw_line.strip()
-            if line.startswith('[') and line.endswith(']'):
-                current_name = line[1:-1]
-                current = []
-                if current_name.startswith('model_FBX'):
-                    nodes.setdefault(current_name, current)
-                elif current_name.startswith('MATERIAL_') and current_name != 'MATERIAL_LIST':
-                    materials[current_name] = current
-            elif '=' in line and current is not None:
-                key, _, value = line.partition('=')
-                current.append((key.strip(), value.strip()))
+    for name, values in parse_ini(filepath).items():
+        if name.startswith('model_FBX'):
+            nodes[name] = list(values.items())
+        elif name.startswith('MATERIAL_') and name != 'MATERIAL_LIST':
+            materials[name] = list(values.items())
 
     by_name = { dict(values).get('NAME', key): values for key, values in materials.items() }
     return by_name, nodes

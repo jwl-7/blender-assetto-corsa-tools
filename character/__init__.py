@@ -1,7 +1,7 @@
 """Character, Mixamo, and Export tools for Assetto Corsa."""
 
 import bpy
-from bpy.props import BoolProperty, StringProperty
+from bpy.props import StringProperty
 from bpy_extras.io_utils import ImportHelper
 from . import armature_rotator, ini_fixer, texture_reporter
 
@@ -13,7 +13,7 @@ class ArmatureRotator(bpy.types.Operator):
 
     def execute(self, context: bpy.types.Context) -> set:
         success, msg = armature_rotator.add_armature_rotation(context)
-        bpy.ops.character.report_message(
+        bpy.ops.ac.report_message(
             'INVOKE_DEFAULT',
             is_error=not success,
             title='Armature Rotation',
@@ -30,7 +30,7 @@ class ObjectRotator(bpy.types.Operator):
 
     def execute(self, context: bpy.types.Context) -> set:
         success, msg = armature_rotator.add_object_rotation(context)
-        bpy.ops.character.report_message(
+        bpy.ops.ac.report_message(
             'INVOKE_DEFAULT',
             is_error=not success,
             title='Object Rotation',
@@ -48,7 +48,7 @@ class CharacterProcessFBXINI(bpy.types.Operator, ImportHelper):
 
     def execute(self, context: bpy.types.Context) -> set:
         success, msg = ini_fixer.fix_ini(self.filepath)
-        bpy.ops.character.report_message(
+        bpy.ops.ac.report_message(
             'INVOKE_DEFAULT',
             is_error=not success,
             title='Set Texture Properties',
@@ -68,7 +68,7 @@ class TextureReportOperator(bpy.types.Operator):
         print('  MESH -> MATERIAL -> TEXTURE REPORT')
         print('=' * 60)
         print(report)
-        bpy.ops.character.report_message(
+        bpy.ops.ac.report_message(
             'INVOKE_DEFAULT',
             is_error=False,
             title='Texture Report',
@@ -77,40 +77,7 @@ class TextureReportOperator(bpy.types.Operator):
         return { 'FINISHED' }
 
 
-class ReportOperator(bpy.types.Operator):
-    """Operator to display results or errors in a popup."""
-    bl_idname = 'character.report_message'
-    bl_label = 'character report'
-
-    is_error: BoolProperty()
-    title: StringProperty()
-    message: StringProperty()
-
-    def execute(self, context: bpy.types.Context) -> set:
-        if self.is_error:
-            self.report({ 'WARNING' }, self.message)
-        else:
-            self.report({ 'INFO' }, self.message)
-        return { 'FINISHED' }
-
-    def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set:
-        self.execute(context)
-        return context.window_manager.invoke_popup(self, width=600)
-
-    def draw(self, context: bpy.types.Context):
-        if self.is_error:
-            self.layout.alert = True
-        row: bpy.types.UILayout = self.layout.row()
-        row.alignment = 'CENTER'
-        row.label(text=self.title)
-        for line in self.message.splitlines():
-            row = self.layout.row()
-            line = line.replace('\t', ' ' * 4)
-            row.label(text=line)
-
-
 REGISTER_CLASSES: tuple = (
-    ReportOperator,
     ArmatureRotator,
     ObjectRotator,
     CharacterProcessFBXINI,

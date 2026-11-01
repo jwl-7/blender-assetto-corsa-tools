@@ -3,6 +3,7 @@ import bpy
 import glob
 from typing import Any
 from mathutils import Matrix, Quaternion, Vector
+from ..importer.fbxini_reader import FBXINIReader
 
 
 def convert_matrix(in_matrix: Matrix) -> Matrix:
@@ -72,7 +73,6 @@ def get_active_material_texture_slot(material: bpy.types.Material) -> bpy.types.
 
 def read_settings(file: str) -> dict[str, Any]:
     """Reads material settings directly from a persistence file (fbx.ini) in the export directory."""
-    from ..importer.fbxini_reader import FBXINIReader
     full_path: str = os.path.abspath(file)
     dir_name: str = os.path.dirname(full_path)
 
