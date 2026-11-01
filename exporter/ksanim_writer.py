@@ -139,14 +139,15 @@ class KSAnimWriter(KN5Writer):
             frame_start = int(min(a.frame_range[0] for a in actions))
             frame_end = int(max(a.frame_range[1] for a in actions))
 
-        original_actions: dict[bpy.types.Object, bpy.types.Action | None] = {}
+        # armatures without an action fall back to the last one in the file
+        unassigned_armatures: list[bpy.types.Object] = []
         for obj in context_objects:
-            if obj.type == 'ARMATURE':
+            if obj.type == 'ARMATURE' and bpy.data.actions:
                 if not obj.animation_data:
                     obj.animation_data_create()
-                original_actions[obj] = obj.animation_data.action
-                for action in bpy.data.actions:
-                    obj.animation_data.action = action
+                if not obj.animation_data.action:
+                    unassigned_armatures.append(obj)
+                    obj.animation_data.action = bpy.data.actions[-1]
 
         rnge: range = range(frame_end, frame_start - 1, -1) if self.reverse_animation else range(frame_start, frame_end + 1)
 
@@ -162,8 +163,8 @@ class KSAnimWriter(KN5Writer):
             for bone in context_bones:
                 self._add_bone_frame(bone)
 
-        for obj, action in original_actions.items():
-            obj.animation_data.action = action
+        for obj in unassigned_armatures:
+            obj.animation_data.action = None
 
         self.write_uint(2)
         self.write_uint(len(self.objects))
