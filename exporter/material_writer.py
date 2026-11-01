@@ -184,18 +184,18 @@ class MaterialSettings:
         self.name_matches: list[re.Pattern] = compile_name_matches(material_settings_key)
 
     def apply_settings_to_material(self, material: MaterialExportData):
-        """Applies fbx.ini settings to a material, empty and zero values keep the Blender value."""
+        """Applies fbx.ini settings to a material."""
         if not any(regex.match(material.name) for regex in self.name_matches):
             return
         data: dict[str, Any] = self.data
 
         if data.get('shaderName'):
             material.shaderName = data['shaderName']
-        if MATERIAL_BLEND_MODE.get(data.get('alphaBlendMode')):
+        if 'alphaBlendMode' in data:
             material.alphaBlendMode = MATERIAL_BLEND_MODE[data['alphaBlendMode']]
-        if data.get('alphaTested'):
+        if 'alphaTested' in data:
             material.alphaTested = data['alphaTested']
-        if MATERIAL_DEPTH_MODE.get(data.get('depthMode')):
+        if 'depthMode' in data:
             material.depthMode = MATERIAL_DEPTH_MODE[data['depthMode']]
 
         properties: dict[str, Any] = data.get(PROPERTIES, {})

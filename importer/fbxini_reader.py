@@ -57,7 +57,9 @@ def read_fbx_ini(filepath: str) -> dict[str, Any]:
         if m and section_name != 'MATERIAL_LIST':
             mat_name = section_data.get('NAME', section_name)
             mat_data = {
-                'alphaBlendMode': 'AlphaBlend' if section_data.get('ALPHABLEND') == '1' else 'Opaque',
+                'alphaBlendMode': { '0': 'Opaque', '1': 'AlphaBlend', '2': 'AlphaToCoverage' }.get(
+                    section_data.get('ALPHABLEND', '0'), 'Opaque'
+                ),
                 'alphaTested': section_data.get('ALPHATEST') == '1',
                 'depthMode': { '0': 'DepthNormal', '1': 'DepthNoWrite', '2': 'DepthOff' }.get(
                     section_data.get('DEPTHMODE', '0'), 'DepthNormal'
