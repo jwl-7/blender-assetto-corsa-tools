@@ -32,6 +32,20 @@ class ACPanelCharacter(bpy.types.Panel):
         self.layout.operator('character.texture_report', text='Log texture mapping')
 
 
+class ACPanelCar(bpy.types.Panel):
+    """N panel for car tools."""
+    bl_label = 'Car Tools'
+    bl_idname = 'AC_PT_car'
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = 'Assetto Corsa'
+
+    def draw(self, context: bpy.types.Context):
+        self.layout.operator('car.create_simple_suspension')
+        self.layout.operator('car.create_complex_suspension')
+        self.layout.operator('car.create_steering')
+
+
 class ACPanelTrack(bpy.types.Panel):
     """N panel for track tools."""
     bl_label = 'Track Tools'
@@ -80,6 +94,7 @@ class ACPanelExport(bpy.types.Panel):
 REGISTER_CLASSES: tuple = (
     ACPanelMixamo,
     ACPanelCharacter,
+    ACPanelCar,
     ACPanelTrack,
     ACPanelExport
 )

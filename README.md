@@ -80,6 +80,15 @@ If NVIDIA Texture Tools is not installed at the default location, set the path t
     - `/texture` folder
 7. Go to `File` > `Export` > `Assetto Corsa 3D (.kn5)`
 
+### Suspension and Steering Empties
+1. Place the 3D cursor at the center of the car, on the ground
+2. In `Car Tools`, click the button you need
+    - `Create Simple Suspension`: `SUSP_` and `WHEEL_` for each corner
+    - `Create Complex Suspension`: `HUB_` for each corner, with `SUSP_` and `WHEEL_` under it
+    - `Create Steering`: `STEER_HR` and `STEER_LR`, under `COCKPIT_HR` and `COCKPIT_LR` if the car has them
+    - Empties that already exist are left as they are
+3. Move the empties onto the car. `SUSP_` and `WHEEL_` must stay at the same position
+
 ### Animations
 1. Import `.fbx`
 2. For Mixamo rigs, select the armature and click `One-Click Mixamo Fix`
