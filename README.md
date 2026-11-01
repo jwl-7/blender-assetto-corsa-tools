@@ -1,6 +1,6 @@
 # Blender KN5/KSANIM Exporter
 
-Blender add-on for Assetto Corsa modding: export cars, tracks, and characters to KN5, animations to KSANIM, and set up tracks without ksEditor.
+Blender add-on for Assetto Corsa modding: export cars, tracks, drivers, and pedestrians to KN5, animations to KSANIM, and set up tracks without ksEditor.
 
 ## Features
 
@@ -29,6 +29,7 @@ Blender add-on for Assetto Corsa modding: export cars, tracks, and characters to
 ## Technical
 
 * Automatically loads textures listed in the `fbx.ini` from the `texture` folder, even when they are not bound to a node in blender
+* `fbx.ini` settings override Blender material settings, including `0` values
 * Hardcoded texture slots to ensure proper mapping
 * Tangent space calculations ensures cars have proper reflections
 * Bounding sphere calculation updated for cars
@@ -84,6 +85,14 @@ If NVIDIA Texture Tools is not installed at the default location, set the path t
 2. For Mixamo rigs, select the armature and click `One-Click Mixamo Fix`
     - Otherwise, create a root bone on the armature (ex: `acroot`)
 3. Go to `File` > `Export` > `Assetto Corsa Animation (.ksanim)`
+    - Exports the full frame range of the animations in use
+
+### Driver Animations
+1. Pose the driver rig and select the arm bones in Pose Mode
+2. Go to `File` > `Export` > `Assetto Corsa Animation (.ksanim)`
+3. Enable `Selected Bones`, `Reverse Animation`, and `Fix bone rotation`
+    - `DRIVER_` bones are written as `DRIVER:` automatically
+4. For the driver position, set the frame to 0, select the armature, and enable `Export driver_base_pos.knh` with `Selected Objects`
 
 ## Credits
 
