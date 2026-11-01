@@ -10,6 +10,7 @@ from bpy.props import (
     StringProperty,
 )
 from ..exporter import material_writer
+from ..utils import register_recursive, unregister_recursive
 
 
 def convert_dict_to_blender_enum(dictionary: dict) -> list[tuple]:
@@ -146,13 +147,11 @@ REGISTER_CLASSES: tuple = (
 
 def register():
     """Registers the material UI classes and properties."""
-    for cls in REGISTER_CLASSES:
-        bpy.utils.register_class(cls)
+    register_recursive(REGISTER_CLASSES)
     bpy.types.Material.assettoCorsa = bpy.props.PointerProperty(type=MaterialProperties)
 
 
 def unregister():
     """Unregisters the material UI classes and properties."""
     del bpy.types.Material.assettoCorsa
-    for cls in reversed(REGISTER_CLASSES):
-        bpy.utils.unregister_class(cls)
+    unregister_recursive(REGISTER_CLASSES)

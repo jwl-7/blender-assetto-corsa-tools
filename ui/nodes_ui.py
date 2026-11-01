@@ -4,6 +4,7 @@ from bpy.props import (
     FloatProperty,
     IntProperty,
 )
+from ..utils import register_recursive, unregister_recursive
 
 
 class NodeProperties(bpy.types.PropertyGroup):
@@ -70,13 +71,11 @@ REGISTER_CLASSES: tuple = (
 
 def register():
     """Registers the node properties and panel."""
-    for cls in REGISTER_CLASSES:
-        bpy.utils.register_class(cls)
+    register_recursive(REGISTER_CLASSES)
     bpy.types.Object.assettoCorsa = bpy.props.PointerProperty(type=NodeProperties)
 
 
 def unregister():
     """Unregisters the node properties and panel."""
     del bpy.types.Object.assettoCorsa
-    for cls in reversed(REGISTER_CLASSES):
-        bpy.utils.unregister_class(cls)
+    unregister_recursive(REGISTER_CLASSES)

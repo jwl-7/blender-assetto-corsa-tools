@@ -1,5 +1,6 @@
 import bpy
 from bpy.props import StringProperty
+from ..utils import register_recursive, unregister_recursive
 
 
 class TextureProperties(bpy.types.PropertyGroup):
@@ -36,13 +37,11 @@ REGISTER_CLASSES: tuple = (
 
 def register():
     """Registers texture properties for ShaderNodeTexImage."""
-    for cls in REGISTER_CLASSES:
-        bpy.utils.register_class(cls)
+    register_recursive(REGISTER_CLASSES)
     bpy.types.ShaderNodeTexImage.assettoCorsa = bpy.props.PointerProperty(type=TextureProperties)
 
 
 def unregister():
     """Unregisters texture properties."""
     del bpy.types.ShaderNodeTexImage.assettoCorsa
-    for cls in reversed(REGISTER_CLASSES):
-        bpy.utils.unregister_class(cls)
+    unregister_recursive(REGISTER_CLASSES)

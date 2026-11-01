@@ -56,13 +56,3 @@ REGISTER_CLASSES: tuple = (
     ReportOperator,
     CopyClipboardButtonOperator,
 )
-
-
-def register():
-    for cls in REGISTER_CLASSES:
-        bpy.utils.register_class(cls)
-
-
-def unregister():
-    for cls in reversed(REGISTER_CLASSES):
-        bpy.utils.unregister_class(cls)

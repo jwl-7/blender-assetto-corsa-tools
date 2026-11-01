@@ -11,6 +11,7 @@ from .material_writer import MaterialWriter
 from .node_writer import NodeWriter
 from .ksanim_writer import KSAnimWriter, KNHWriter
 from ..utils.constants import KN5_HEADER_BYTES
+from ..utils import register_recursive, unregister_recursive
 
 
 class KN5FileWriter(KN5Writer):
@@ -184,13 +185,11 @@ REGISTER_CLASSES: tuple = (
 
 def register():
     """Register all classes and add export menu items."""
-    for cls in REGISTER_CLASSES:
-        bpy.utils.register_class(cls)
+    register_recursive(REGISTER_CLASSES)
     bpy.types.TOPBAR_MT_file_export.append(menu_func)
 
 
 def unregister():
     """Unregister all classes and remove export menu items."""
     bpy.types.TOPBAR_MT_file_export.remove(menu_func)
-    for cls in reversed(REGISTER_CLASSES):
-        bpy.utils.unregister_class(cls)
+    unregister_recursive(REGISTER_CLASSES)

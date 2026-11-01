@@ -19,7 +19,3 @@ def register():
 def unregister():
     """Unregister all of the addon's classes."""
     unregister_recursive(REGISTER_CLASSES)
-
-
-if __name__ == '__main__':
-    register()

@@ -7,6 +7,7 @@ from bpy.props import BoolProperty, FloatProperty, PointerProperty, StringProper
 from bpy_extras.io_utils import ExportHelper
 from . import ac_objects, fbx_exporter, texture_converter
 from ..exporter import fbxini_writer
+from ..utils import register_recursive, unregister_recursive
 
 ADDON_PACKAGE = __package__.rpartition('.')[0]
 
@@ -238,12 +239,10 @@ REGISTER_CLASSES: tuple = (
 
 
 def register():
-    for cls in REGISTER_CLASSES:
-        bpy.utils.register_class(cls)
+    register_recursive(REGISTER_CLASSES)
     bpy.types.Scene.ac_track = PointerProperty(type=TrackProperties)
 
 
 def unregister():
     del bpy.types.Scene.ac_track
-    for cls in reversed(REGISTER_CLASSES):
-        bpy.utils.unregister_class(cls)
+    unregister_recursive(REGISTER_CLASSES)
