@@ -41,22 +41,8 @@ DRIVER_BONES: Set[str] = {
     'DRIVER_HAND_Pinkie5',
 }
 
-MAT_ROTATE_X_90 = mathutils.Matrix.Rotation(math.pi / 2, 4, 'X')
 MAT_ROTATE_X_N90 = mathutils.Matrix.Rotation(-math.pi / 2, 4, 'X')
 MAT_ROTATE_X_180 = mathutils.Matrix.Rotation(math.pi, 4, 'X')
-MAT_ROTATE_X_N180 = mathutils.Matrix.Rotation(-math.pi, 4, 'X')
-
-MAT_ROTATE_Y_90 = mathutils.Matrix.Rotation(math.pi / 2, 4, 'Y')
-MAT_ROTATE_Y_N90 = mathutils.Matrix.Rotation(-math.pi / 2, 4, 'Y')
-MAT_ROTATE_Y_180 = mathutils.Matrix.Rotation(math.pi, 4, 'Y')
-
-MAT_ROTATE_Z_90 = mathutils.Matrix.Rotation(math.pi / 2, 4, 'Z')
-MAT_ROTATE_Z_N90 = mathutils.Matrix.Rotation(-math.pi / 2, 4, 'Z')
-MAT_ROTATE_Z_180 = mathutils.Matrix.Rotation(math.pi, 4, 'Z')
-
-MAT_SCALE_M = mathutils.Matrix.Diagonal((0.01, 0.01, 0.01, 1.0))
-
-CM_TO_M = 0.01
 
 
 def to_ac_name(name: str) -> str:

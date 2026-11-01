@@ -30,11 +30,6 @@ def convert_vector3(in_vec: Vector) -> Vector:
     return Vector((in_vec[0], in_vec[2], -in_vec[1]))
 
 
-def convert_scale3(in_vec: Vector) -> Vector:
-    """Swaps Y and Z axes and negates Y for Assetto Corsa."""
-    return Vector((in_vec[0], in_vec[2], in_vec[1]))
-
-
 def convert_quaternion(in_quat: Quaternion) -> Quaternion:
     """Converts quaternion rotation for Assetto Corsa."""
     axis: Vector

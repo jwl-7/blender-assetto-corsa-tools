@@ -4,11 +4,8 @@ Converts fbx.ini file in ksEditor persistence format for cars -> JSON settings f
 This provides the configuration for assetto corsa tools to apply all the correct material settings.
 """
 
-import json
 import re
-import bpy
 from typing import Any
-from ..ui.materials_ui import MaterialProperties
 
 
 class FBXINIReader:
@@ -16,8 +13,6 @@ class FBXINIReader:
         self.filepath = filepath
         self.sections: dict[str, dict[str, str]] = {}
         self.json_data: dict[str, Any] = {}
-        self.applied_mats: int = 0
-        self.applied_nodes: int = 0
 
     def parse_ini(self):
         """Parses an INI file into a nested dictionary structure."""
@@ -99,7 +94,6 @@ class FBXINIReader:
                         }
 
                 data['materials'][mat_name] = mat_data
-                self.applied_mats += 1
 
             # nodes
             elif section_name.startswith('model_FBX'):
@@ -127,44 +121,5 @@ class FBXINIReader:
                     'lodIn':       self.parse_float(section_data.get('LOD_IN', '0')),
                     'lodOut':      self.parse_float(section_data.get('LOD_OUT', '0'))
                 }
-                self.applied_nodes += 1
 
-        # print(f'Success! Processed {applied_mats} materials and {applied_nodes} nodes.')
         self.json_data = data
-
-    def apply_to_scene(self) -> int:
-        """Applies parsed material settings directly to matching Blender materials.
-
-        Matches by material name. Returns the number of materials applied.
-        """
-        applied = 0
-        for mat_name, mat_data in self.json_data.get('materials', {}).items():
-            bl_mat = bpy.data.materials.get(mat_name)
-            if bl_mat is None:
-                continue
-
-            ac_mat: MaterialProperties = bl_mat.assettoCorsa
-            ac_mat.shaderName = mat_data.get('shaderName', 'ksPerPixel')
-            ac_mat.alphaBlendMode = str({ 'Opaque': 0, 'AlphaBlend': 1, 'AlphaToCoverage': 2}.get(
-                mat_data.get('alphaBlendMode', 'Opaque'), 0))
-            ac_mat.alphaTested = mat_data.get('alphaTested', False)
-            ac_mat.depthMode = str({ 'DepthNormal': 0, 'DepthNoWrite': 1, 'DepthOff': 2}.get(
-                mat_data.get('depthMode', 'DepthNormal'), 0))
-
-            ac_mat.shaderProperties.clear()
-            for prop_name, prop_vals in mat_data.get('properties', {}).items():
-                item = ac_mat.shaderProperties.add()
-                item.name = prop_name
-                item.valueA = prop_vals.get('valueA', 0.0)
-                item.valueB = prop_vals.get('valueB', [0.0, 0.0])
-                item.valueC = prop_vals.get('valueC', [0.0, 0.0, 0.0])
-                item.valueD = prop_vals.get('valueD', [0.0, 0.0, 0.0, 0.0])
-
-            applied += 1
-
-        return applied
-
-    def save_json(self, json_path: str):
-        """Saves the converted JSON data to a file."""
-        with open(json_path, 'w', encoding='utf-8') as f:
-            json.dump(self.json_data, f, indent=4)

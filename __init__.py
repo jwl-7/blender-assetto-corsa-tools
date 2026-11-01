@@ -1,11 +1,10 @@
-from . import exporter, importer, mixamo, character, track, ui
+from . import exporter, mixamo, character, track, ui
 from .utils import register_recursive, unregister_recursive
 
 # add-on metadata and version live in blender_manifest.toml
 
 REGISTER_CLASSES = (
     exporter,
-    importer,
     mixamo,
     character,
     track,

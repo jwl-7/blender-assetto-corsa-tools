@@ -14,5 +14,4 @@ ASSETTO_CORSA_OBJECTS: tuple = (
     r'AC_OPEN_START_R',
     r'AC_AUDIO_.+',
     r'AC_CREW_\d+',
-    r'AC_PIT_\d+',
 )

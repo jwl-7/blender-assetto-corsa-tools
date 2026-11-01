@@ -50,7 +50,6 @@ class NodeWriter(KN5Writer):
         self.settings: dict[str, Any] = settings
         self.warnings: list[str] = warnings
         self.material_writer: Any = material_writer
-        self.scene: Any = self.context.scene
         self.node_settings: list['NodeSettings'] = []
         self.ac_objects: list[re.Pattern] = []
         self._init_assetto_corsa_objects()
@@ -257,7 +256,6 @@ class NodeWriter(KN5Writer):
                 for triangle in mesh_triangles:
                     if material_index != triangle.material_index:
                         continue
-                    vertex_index_for_face: int = 0
                     face_indices: list[int] = []
                     for loop_index in triangle.loops:
                         loop: Any = mesh_loops[loop_index]
@@ -278,10 +276,7 @@ class NodeWriter(KN5Writer):
                             new_index: int = len(vertices)
                             vertices[vertex] = new_index
                         face_indices.append(vertices[vertex])
-                        vertex_index_for_face += 1
                     indices.extend((face_indices[1], face_indices[2], face_indices[0]))
-                    if len(face_indices) == 4:
-                        indices.extend((face_indices[2], face_indices[3], face_indices[0]))
                 vertices_list: list['UvVertex'] = [v for v, index in sorted(vertices.items(), key=lambda k: k[1])]
                 material_id: int = self.material_writer.material_positions[material_name]
                 meshes.append(Mesh(material_id, vertices_list, indices))
