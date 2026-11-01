@@ -1,9 +1,8 @@
-import numbers
 import os
 import re
 import bpy
 from typing import Any
-from .exporter_utils import get_texture_nodes
+from .exporter_utils import compile_name_matches, get_texture_nodes
 from .kn5_writer import KN5Writer
 
 
@@ -180,174 +179,42 @@ class MaterialSettings:
         warnings: list[str],
         material_settings_key: str
     ):
-        self.settings: dict[str, Any] = settings
+        self.data: dict[str, Any] = settings[MATERIALS][material_settings_key]
         self.warnings: list[str] = warnings
-        self.material_settings_key: str = material_settings_key
-        self.material_name_matches: list[re.Pattern] = self._convert_to_matches_list(material_settings_key)
+        self.name_matches: list[re.Pattern] = compile_name_matches(material_settings_key)
 
     def apply_settings_to_material(self, material: MaterialProperties):
-        """Applies JSON settings overrides to a material."""
-        if not self._does_material_name_match(material.name):
+        """Applies fbx.ini settings to a material, empty and zero values keep the Blender value."""
+        if not any(regex.match(material.name) for regex in self.name_matches):
             return
-        shader_name: str | None = self._get_material_shader()
-        if shader_name:
-            material.shaderName = shader_name
+        data: dict[str, Any] = self.data
 
-        alpha_blend_mode: int | None = self._get_material_blend_mode()
-        if alpha_blend_mode:
-            material.alphaBlendMode = alpha_blend_mode
-        alpha_tested: bool | None = self._get_material_alpha_tested()
-        if alpha_tested:
-            material.alphaTested = alpha_tested
-        depth_mode: int | None = self._get_material_depth_mode()
-        if depth_mode:
-            material.depthMode = depth_mode
+        if data.get('shaderName'):
+            material.shaderName = data['shaderName']
+        if MATERIAL_BLEND_MODE.get(data.get('alphaBlendMode')):
+            material.alphaBlendMode = MATERIAL_BLEND_MODE[data['alphaBlendMode']]
+        if data.get('alphaTested'):
+            material.alphaTested = data['alphaTested']
+        if MATERIAL_DEPTH_MODE.get(data.get('depthMode')):
+            material.depthMode = MATERIAL_DEPTH_MODE[data['depthMode']]
 
-        property_names: list[str] = self._get_material_property_names()
-        if property_names:
+        properties: dict[str, Any] = data.get(PROPERTIES, {})
+        if properties:
             material.shaderProperties.clear()
-        for property_name in property_names:
-            shader_property: ShaderProperty | None = None
-            if property_name in material.shaderProperties:
-                shader_property = material.shaderProperties[property_name]
-            else:
-                shader_property = ShaderProperty(property_name)
-                material.shaderProperties[property_name] = shader_property
+        for property_name, values in properties.items():
+            shader_property = ShaderProperty(property_name)
+            material.shaderProperties[property_name] = shader_property
+            for value_name in ('valueA', 'valueB', 'valueC', 'valueD'):
+                if values.get(value_name):
+                    setattr(shader_property, value_name, values[value_name])
 
-            value_a: float | None = self._get_material_property_value_a(property_name)
-            if value_a:
-                shader_property.valueA = value_a
-            value_b: Any | None = self._get_material_property_value_b(property_name)
-            if value_b:
-                shader_property.valueB = value_b
-            value_c: Any | None = self._get_material_property_value_c(property_name)
-            if value_c:
-                shader_property.valueC = value_c
-            value_d: Any | None = self._get_material_property_value_d(property_name)
-            if value_d:
-                shader_property.valueD = value_d
-
-        texture_mapping_names: list[str] = self._get_material_texture_mapping_names()
-        if texture_mapping_names:
+        textures: dict[str, Any] = data.get(TEXTURES, {})
+        if textures:
             material.texture_mapping.clear()
-        for texture_mapping_name in texture_mapping_names:
-            texture_name: str | None = self._get_material_texture_mapping_name(texture_mapping_name)
+        for mapping_name, texture in textures.items():
+            texture_name: str = texture['textureName']
             if not texture_name:
                 msg: str = f"Ignoring texture mapping '{texture_name}' for material '{material.name}' without texture name"
                 self.warnings.append(msg)
             else:
-                material.texture_mapping[texture_mapping_name] = texture_name
-
-    def _does_material_name_match(self, material_name: str) -> bool:
-        """Checks if the material name matches any defined patterns."""
-        for regex in self.material_name_matches:
-            if regex.match(material_name):
-                return True
-        return False
-
-    def _convert_to_matches_list(self, key: str) -> list[re.Pattern]:
-        """Converts pipe-separated keys into regex patterns."""
-        matches: list[re.Pattern] = []
-        for subkey in key.split('|'):
-            matches.append(re.compile(f'^{self._escape_match_key(subkey)}$', re.IGNORECASE))
-        return matches
-
-    def _escape_match_key(self, key: str) -> str:
-        """Escapes keys for regex while preserving wildcards."""
-        wildcard_replacement: str = '__WILDCARD__'
-        key = key.replace('*', wildcard_replacement)
-        key = re.escape(key)
-        key = key.replace(wildcard_replacement, '.*')
-        return key
-
-    def _get_material_shader(self) -> str | None:
-        if 'shaderName' in self.settings[MATERIALS][self.material_settings_key]:
-            return self.settings[MATERIALS][self.material_settings_key]['shaderName']
-        return None
-
-    def _get_material_blend_mode(self) -> int | None:
-        if 'alphaBlendMode' in self.settings[MATERIALS][self.material_settings_key]:
-            mode_name: str = self.settings[MATERIALS][self.material_settings_key]['alphaBlendMode']
-            return MATERIAL_BLEND_MODE[mode_name]
-        return None
-
-    def _get_material_depth_mode(self) -> int | None:
-        if 'depthMode' in self.settings[MATERIALS][self.material_settings_key]:
-            mode_name: str = self.settings[MATERIALS][self.material_settings_key]['depthMode']
-            return MATERIAL_DEPTH_MODE[mode_name]
-        return None
-
-    def _get_material_alpha_tested(self) -> bool | None:
-        if 'alphaTested' in self.settings[MATERIALS][self.material_settings_key]:
-            return self.settings[MATERIALS][self.material_settings_key]['alphaTested']
-        return None
-
-    def _get_material_property_names(self) -> list[str]:
-        if PROPERTIES in self.settings[MATERIALS][self.material_settings_key]:
-            return list(self.settings[MATERIALS][self.material_settings_key][PROPERTIES].keys())
-        return []
-
-    def _get_material_property_value(
-        self,
-        property_name: str,
-        value_name: str
-    ) -> Any | None:
-        """Retrieves a specific property value from settings."""
-        if value_name in self.settings[MATERIALS][self.material_settings_key][PROPERTIES][property_name]:
-            return self.settings[MATERIALS][self.material_settings_key][PROPERTIES][property_name][value_name]
-        return None
-
-    def _get_material_texture_mapping_names(self) -> list[str]:
-        if TEXTURES in self.settings[MATERIALS][self.material_settings_key]:
-            return list(self.settings[MATERIALS][self.material_settings_key][TEXTURES].keys())
-        return []
-
-    def _get_material_texture_mapping_name(self, mapping_name: str) -> str | None:
-        if TEXTURES in self.settings[MATERIALS][self.material_settings_key]:
-            return self.settings[MATERIALS][self.material_settings_key][TEXTURES][mapping_name]['textureName']
-        return None
-
-    def _get_material_property_value_a(self, property_name: str) -> float | None:
-        value_a = self._get_material_property_value(property_name, 'valueA')
-        if value_a is None:
-            return None
-        if not isinstance(value_a, numbers.Number):
-            raise Exception('valueA must be a float')
-        return float(value_a)
-
-    def _get_material_property_value_b(self, property_name: str) -> Any | None:
-        value_b = self._get_material_property_value(property_name, 'valueB')
-        if value_b is None:
-            return None
-        if not self._is_list_of_numbers_valid(value_b, 2):
-            raise Exception('valueB must be a list of two floats')
-        return value_b
-
-    def _get_material_property_value_c(self, property_name: str) -> Any | None:
-        value_c = self._get_material_property_value(property_name, 'valueC')
-        if value_c is None:
-            return None
-        if not self._is_list_of_numbers_valid(value_c, 3):
-            raise Exception('valueC must be a list of three floats')
-        return value_c
-
-    def _get_material_property_value_d(self, property_name: str) -> Any | None:
-        value_d = self._get_material_property_value(property_name, 'valueD')
-        if value_d is None:
-            return None
-        if not self._is_list_of_numbers_valid(value_d, 4):
-            raise Exception('valueD must be a list of four floats')
-        return value_d
-
-    @staticmethod
-    def _is_list_of_numbers_valid(
-        number_list: Any,
-        count: int
-    ) -> bool:
-        """Validates that a list contains the correct number of numeric elements."""
-        if not (not hasattr(number_list, 'strip')
-                and (hasattr(number_list, '__getitem__') or hasattr(number_list, '__iter__'))):
-            return False
-        elif len(number_list) != count:
-            return False
-        return all([isinstance(x, numbers.Number) for x in number_list])
+                material.texture_mapping[mapping_name] = texture_name

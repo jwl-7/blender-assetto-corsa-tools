@@ -36,12 +36,10 @@ REGISTER_CLASSES: tuple = (
 
 
 def register():
-    """Registers texture properties for ShaderNodeTexImage."""
     register_recursive(REGISTER_CLASSES)
     bpy.types.ShaderNodeTexImage.assettoCorsa = bpy.props.PointerProperty(type=TextureProperties)
 
 
 def unregister():
-    """Unregisters texture properties."""
     del bpy.types.ShaderNodeTexImage.assettoCorsa
     unregister_recursive(REGISTER_CLASSES)

@@ -70,12 +70,10 @@ REGISTER_CLASSES: tuple = (
 
 
 def register():
-    """Registers the node properties and panel."""
     register_recursive(REGISTER_CLASSES)
     bpy.types.Object.assettoCorsa = bpy.props.PointerProperty(type=NodeProperties)
 
 
 def unregister():
-    """Unregisters the node properties and panel."""
     del bpy.types.Object.assettoCorsa
     unregister_recursive(REGISTER_CLASSES)

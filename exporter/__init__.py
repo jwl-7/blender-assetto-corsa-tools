@@ -64,9 +64,6 @@ class ExportKN5(bpy.types.Operator, ExportHelper):
     bl_label = 'Export KN5'
     filename_ext = '.kn5'
 
-    def draw(self, context: bpy.types.Context):
-        layout: bpy.types.UILayout = self.layout
-
     def execute(self, context: bpy.types.Context) -> set:
         warnings: list[str] = []
         try:
@@ -184,12 +181,10 @@ REGISTER_CLASSES: tuple = (
 
 
 def register():
-    """Register all classes and add export menu items."""
     register_recursive(REGISTER_CLASSES)
     bpy.types.TOPBAR_MT_file_export.append(menu_func)
 
 
 def unregister():
-    """Unregister all classes and remove export menu items."""
     bpy.types.TOPBAR_MT_file_export.remove(menu_func)
     unregister_recursive(REGISTER_CLASSES)

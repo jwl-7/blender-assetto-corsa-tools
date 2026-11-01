@@ -1,8 +1,4 @@
-"""FBX [INI] -> [JSON]
-
-Converts fbx.ini file in ksEditor persistence format for cars -> JSON settings file.
-This provides the configuration for assetto corsa tools to apply all the correct material settings.
-"""
+"""Reads ksEditor persistence files (fbx.ini) into the material and node settings used at export."""
 
 import re
 from typing import Any
@@ -26,106 +22,100 @@ def parse_ini(filepath: str) -> dict[str, dict[str, str]]:
     return sections
 
 
-class FBXINIReader:
-    def __init__(self, filepath: str):
-        self.filepath = filepath
-        self.sections: dict[str, dict[str, str]] = {}
-        self.json_data: dict[str, Any] = {}
+def parse_float(s: Any) -> float:
+    """Converts a string or object to a float, returning 0.0 on failure."""
+    try:
+        return float(str(s).strip())
+    except (ValueError, AttributeError):
+        return 0.0
 
-    def parse_ini(self):
-        self.sections = parse_ini(self.filepath)
 
-    def parse_float(self, s: Any) -> float:
-        """Converts a string or object to a float, returning 0.0 on failure."""
+def parse_floatn(s: str, n: int) -> tuple[float, ...]:
+    """Parses a comma-separated string into a tuple of n floats."""
+    parts = [p.strip() for p in s.split(',')]
+    result = []
+    for i in range(n):
         try:
-            return float(str(s).strip())
-        except (ValueError, AttributeError):
-            return 0.0
+            result.append(float(parts[i]))
+        except (IndexError, ValueError):
+            result.append(0.0)
+    return tuple(result)
 
-    def parse_floatn(self, s: str, n: int) -> tuple[float, ...]:
-        """Parses a comma-separated string into a tuple of n floats."""
-        parts = [p.strip() for p in s.split(',')]
-        result = []
-        for i in range(n):
-            try:
-                result.append(float(parts[i]))
-            except (IndexError, ValueError):
-                result.append(0.0)
-        return tuple(result)
 
-    def get_bool(self, data: dict[str, str], key: str, default: bool) -> bool:
-        """Extracts a boolean value from a dictionary based on common string representations."""
-        return data.get(key, str(default)).lower() in ('1', 'true', 'yes')
+def get_bool(data: dict[str, str], key: str, default: bool) -> bool:
+    """Extracts a boolean value from a dictionary based on common string representations."""
+    return data.get(key, str(default)).lower() in ('1', 'true', 'yes')
 
-    def convert_sections_to_json(self):
-        """Converts INI section data into a structured dictionary for JSON export."""
-        data = { 'materials': {}, 'nodes': {}}
 
-        for section_name, section_data in self.sections.items():
-            # materials
-            m = re.fullmatch(r'MATERIAL_(\d+)', section_name, re.IGNORECASE)
-            if m and section_name != 'MATERIAL_LIST':
-                mat_name = section_data.get('NAME', section_name)
-                mat_data = {
-                    'alphaBlendMode': 'AlphaBlend' if section_data.get('ALPHABLEND') == '1' else 'Opaque',
-                    'alphaTested': section_data.get('ALPHATEST') == '1',
-                    'depthMode': { '0': 'DepthNormal', '1': 'DepthNoWrite', '2': 'DepthOff' }.get(
-                        section_data.get('DEPTHMODE', '0'), 'DepthNormal'
-                    ),
-                    'properties': {},
-                    'shaderName': section_data.get('SHADER', 'ksPerPixel'),
-                    'textures': {}
-                }
+def read_fbx_ini(filepath: str) -> dict[str, Any]:
+    """Returns the materials and nodes of a fbx.ini file."""
+    data = { 'materials': {}, 'nodes': {}}
 
-                var_count = int(section_data.get('VARCOUNT', '0'))
-                for i in range(var_count):
-                    p = f'VAR_{i}_'
-                    prop_name = section_data.get(f'{p}NAME')
-                    if prop_name:
-                        mat_data['properties'][prop_name] = {
-                            'valueA': self.parse_float(section_data.get(f'{p}FLOAT1', '0')),
-                            'valueB': list(self.parse_floatn(section_data.get(f'{p}FLOAT2', '0, 0'), 2)),
-                            'valueC': list(self.parse_floatn(section_data.get(f'{p}FLOAT3', '0, 0, 0'), 3)),
-                            'valueD': list(self.parse_floatn(section_data.get(f'{p}FLOAT4', '0, 0, 0, 0'), 4))
-                        }
+    for section_name, section_data in parse_ini(filepath).items():
+        # materials
+        m = re.fullmatch(r'MATERIAL_(\d+)', section_name, re.IGNORECASE)
+        if m and section_name != 'MATERIAL_LIST':
+            mat_name = section_data.get('NAME', section_name)
+            mat_data = {
+                'alphaBlendMode': 'AlphaBlend' if section_data.get('ALPHABLEND') == '1' else 'Opaque',
+                'alphaTested': section_data.get('ALPHATEST') == '1',
+                'depthMode': { '0': 'DepthNormal', '1': 'DepthNoWrite', '2': 'DepthOff' }.get(
+                    section_data.get('DEPTHMODE', '0'), 'DepthNormal'
+                ),
+                'properties': {},
+                'shaderName': section_data.get('SHADER', 'ksPerPixel'),
+                'textures': {}
+            }
 
-                res_count = int(section_data.get('RESCOUNT', '0'))
-                for i in range(res_count):
-                    p = f'RES_{i}_'
-                    res_name = section_data.get(f'{p}NAME')
-                    if res_name:
-                        mat_data['textures'][res_name] = {
-                            'slot': int(section_data.get(f'{p}SLOT', str(i))),
-                            'textureName': section_data.get(f'{p}TEXTURE', '')
-                        }
+            var_count = int(section_data.get('VARCOUNT', '0'))
+            for i in range(var_count):
+                p = f'VAR_{i}_'
+                prop_name = section_data.get(f'{p}NAME')
+                if prop_name:
+                    mat_data['properties'][prop_name] = {
+                        'valueA': parse_float(section_data.get(f'{p}FLOAT1', '0')),
+                        'valueB': list(parse_floatn(section_data.get(f'{p}FLOAT2', '0, 0'), 2)),
+                        'valueC': list(parse_floatn(section_data.get(f'{p}FLOAT3', '0, 0, 0'), 3)),
+                        'valueD': list(parse_floatn(section_data.get(f'{p}FLOAT4', '0, 0, 0, 0'), 4))
+                    }
 
-                data['materials'][mat_name] = mat_data
+            res_count = int(section_data.get('RESCOUNT', '0'))
+            for i in range(res_count):
+                p = f'RES_{i}_'
+                res_name = section_data.get(f'{p}NAME')
+                if res_name:
+                    mat_data['textures'][res_name] = {
+                        'slot': int(section_data.get(f'{p}SLOT', str(i))),
+                        'textureName': section_data.get(f'{p}TEXTURE', '')
+                    }
 
-            # nodes
-            elif section_name.startswith('model_FBX'):
-                raw_path = section_name.split('.fbx_')[-1].strip(' ]')
-                essential_keys = { 'VISIBLE', 'TRANSPARENT', 'CAST_SHADOWS', 'RENDERABLE' }
-                has_real_data = any(key in section_data for key in essential_keys)
+            data['materials'][mat_name] = mat_data
 
-                if has_real_data:
-                    parts = raw_path.split('_')
-                    seen = []
-                    for p in parts:
-                        if not (p.isupper() and p.isalpha()):
-                            if p not in seen:
-                                seen.append(p)
-                    clean_name = '_'.join(seen)
-                else:
-                    continue
+        # nodes
+        elif section_name.startswith('model_FBX'):
+            raw_path = section_name.split('.fbx_')[-1].strip(' ]')
+            essential_keys = { 'VISIBLE', 'TRANSPARENT', 'CAST_SHADOWS', 'RENDERABLE' }
+            has_real_data = any(key in section_data for key in essential_keys)
 
-                data['nodes'][clean_name] = {
-                    'castShadows': self.get_bool(section_data, 'CAST_SHADOWS', True),
-                    'renderable':  self.get_bool(section_data, 'RENDERABLE', True),
-                    'transparent': self.get_bool(section_data, 'TRANSPARENT', False),
-                    'visible':     self.get_bool(section_data, 'VISIBLE', True),
-                    'layer':       int(self.parse_float(section_data.get('PRIORITY', '0'))),
-                    'lodIn':       self.parse_float(section_data.get('LOD_IN', '0')),
-                    'lodOut':      self.parse_float(section_data.get('LOD_OUT', '0'))
-                }
+            if has_real_data:
+                parts = raw_path.split('_')
+                seen = []
+                for p in parts:
+                    if not (p.isupper() and p.isalpha()):
+                        if p not in seen:
+                            seen.append(p)
+                clean_name = '_'.join(seen)
+            else:
+                continue
 
-        self.json_data = data
+            data['nodes'][clean_name] = {
+                'castShadows': get_bool(section_data, 'CAST_SHADOWS', True),
+                'renderable':  get_bool(section_data, 'RENDERABLE', True),
+                'transparent': get_bool(section_data, 'TRANSPARENT', False),
+                'visible':     get_bool(section_data, 'VISIBLE', True),
+                'layer':       int(parse_float(section_data.get('PRIORITY', '0'))),
+                'lodIn':       parse_float(section_data.get('LOD_IN', '0')),
+                'lodOut':      parse_float(section_data.get('LOD_OUT', '0'))
+            }
+
+    return data

@@ -5,6 +5,7 @@ from math import radians
 from typing import Any
 from mathutils import Matrix, Vector
 from .exporter_utils import (
+    compile_name_matches,
     convert_matrix,
     convert_vector3,
     get_active_material_texture_slot,
@@ -348,41 +349,15 @@ class NodeSettings:
         settings: dict[str, Any],
         node_settings_key: str
     ):
-        self._settings: dict[str, Any] = settings
-        self._node_settings_key: str = node_settings_key
-        self._node_name_matches: list[re.Pattern] = self._convert_to_matches_list(node_settings_key)
+        self.data: dict[str, Any] = settings[NODES][node_settings_key]
+        self.name_matches: list[re.Pattern] = compile_name_matches(node_settings_key)
 
     def apply_settings_to_node(self, node: NodeProperties):
-        if not self._does_node_name_match(node.name):
+        if not any(regex.match(node.name) for regex in self.name_matches):
             return
         for setting in NODE_SETTINGS:
-            setting_val: Any = self._get_node_setting(setting)
-            if setting_val is not None:
-                setattr(node, setting, setting_val)
-
-    def _does_node_name_match(self, node_name: str) -> bool:
-        for regex in self._node_name_matches:
-            if regex.match(node_name):
-                return True
-        return False
-
-    def _convert_to_matches_list(self, key: str) -> list[re.Pattern]:
-        matches: list[re.Pattern] = []
-        for subkey in key.split('|'):
-            matches.append(re.compile(f'^{self._escape_match_key(subkey)}$', re.IGNORECASE))
-        return matches
-
-    def _escape_match_key(self, key: str) -> str:
-        wildcard_replacement: str = '__WILDCARD__'
-        key = key.replace('*', wildcard_replacement)
-        key = re.escape(key)
-        key = key.replace(wildcard_replacement, '.*')
-        return key
-
-    def _get_node_setting(self, setting: str) -> Any | None:
-        if setting in self._settings[NODES][self._node_settings_key]:
-            return self._settings[NODES][self._node_settings_key][setting]
-        return None
+            if self.data.get(setting) is not None:
+                setattr(node, setting, self.data[setting])
 
 
 class UvVertex:

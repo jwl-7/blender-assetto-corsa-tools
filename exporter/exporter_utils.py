@@ -1,9 +1,10 @@
 import os
+import re
 import bpy
 import glob
 from typing import Any
 from mathutils import Matrix, Quaternion, Vector
-from ..importer.fbxini_reader import FBXINIReader
+from ..importer.fbxini_reader import read_fbx_ini
 
 
 def convert_matrix(in_matrix: Matrix) -> Matrix:
@@ -71,6 +72,12 @@ def get_active_material_texture_slot(material: bpy.types.Material) -> bpy.types.
     return None
 
 
+def compile_name_matches(key: str) -> list[re.Pattern]:
+    """Converts a pipe separated key with * wildcards into regex patterns."""
+    patterns = [re.escape(subkey).replace(r'\*', '.*') for subkey in key.split('|')]
+    return [re.compile(f'^{pattern}$', re.IGNORECASE) for pattern in patterns]
+
+
 def read_settings(file: str) -> dict[str, Any]:
     """Reads material settings directly from a persistence file (fbx.ini) in the export directory."""
     full_path: str = os.path.abspath(file)
@@ -86,7 +93,4 @@ def read_settings(file: str) -> dict[str, Any]:
     if not ini_matches:
         return {}
 
-    reader = FBXINIReader(ini_matches[0])
-    reader.parse_ini()
-    reader.convert_sections_to_json()
-    return reader.json_data
+    return read_fbx_ini(ini_matches[0])

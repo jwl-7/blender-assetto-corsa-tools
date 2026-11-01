@@ -13,9 +13,7 @@ REGISTER_CLASSES = (
 
 
 def register():
-    """Register all of the addon's classes."""
     register_recursive(REGISTER_CLASSES)
 
 def unregister():
-    """Unregister all of the addon's classes."""
     unregister_recursive(REGISTER_CLASSES)

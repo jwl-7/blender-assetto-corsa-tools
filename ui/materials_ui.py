@@ -146,12 +146,10 @@ REGISTER_CLASSES: tuple = (
 
 
 def register():
-    """Registers the material UI classes and properties."""
     register_recursive(REGISTER_CLASSES)
     bpy.types.Material.assettoCorsa = bpy.props.PointerProperty(type=MaterialProperties)
 
 
 def unregister():
-    """Unregisters the material UI classes and properties."""
     del bpy.types.Material.assettoCorsa
     unregister_recursive(REGISTER_CLASSES)
