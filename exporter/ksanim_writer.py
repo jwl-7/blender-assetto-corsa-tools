@@ -221,7 +221,7 @@ class KNHWriter(KN5Writer):
         if obj.parent:
             mat = bmat.transposed()
         else:
-            mat = (bmat @ MAT_ROTATE_X_90).transposed()
+            mat = (bmat @ MAT_ROTATE_X_N90).transposed()
 
         self.write_matrix(mat)
         children = list(obj.children)
