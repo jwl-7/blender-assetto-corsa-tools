@@ -7,7 +7,6 @@ AC objects are small triangle meshes rotated 90° on X, so local Z points forwar
 import re
 import bpy
 from math import radians
-from typing import Any
 from mathutils import Matrix, Vector
 
 AC_COLLECTION_NAME = 'AC_OBJECTS'
@@ -30,7 +29,7 @@ LEFT = Vector((1, 0, 0))
 TRIANGLE_VERTS = ((0.5, 0, 0), (-0.5, 0, 0), (0, 0, 2))
 
 
-def get_collection(context: Any) -> bpy.types.Collection:
+def get_collection(context: bpy.types.Context) -> bpy.types.Collection:
     """Returns the AC objects collection, creating it if needed."""
     collection = bpy.data.collections.get(AC_COLLECTION_NAME)
     if collection is None:
@@ -60,7 +59,7 @@ def get_material() -> bpy.types.Material:
     return mat
 
 
-def new_ac_object(context: Any, name: str, matrix: Matrix) -> bpy.types.Object:
+def new_ac_object(context: bpy.types.Context, name: str, matrix: Matrix) -> bpy.types.Object:
     """Creates an AC object triangle with the given world matrix."""
     mesh = bpy.data.meshes.new(f'{name}_Mesh')
     mesh.from_pydata(TRIANGLE_VERTS, [], [(0, 1, 2)])
@@ -73,7 +72,7 @@ def new_ac_object(context: Any, name: str, matrix: Matrix) -> bpy.types.Object:
     return obj
 
 
-def select_only(context: Any, objects: list[bpy.types.Object]):
+def select_only(context: bpy.types.Context, objects: list[bpy.types.Object]):
     """Selects the given objects and makes the last one active."""
     for obj in context.selected_objects:
         obj.select_set(False)
@@ -88,12 +87,12 @@ def offset_matrix(matrix: Matrix, local_offset: Vector) -> Matrix:
     return Matrix.Translation(loc + rot @ local_offset) @ rot.to_matrix().to_4x4()
 
 
-def cursor_matrix(context: Any) -> Matrix:
+def cursor_matrix(context: bpy.types.Context) -> Matrix:
     """Returns the 3D cursor location and rotation as an AC object matrix."""
     return context.scene.cursor.matrix @ CURSOR_TO_AC_OBJECT
 
 
-def create_start(context: Any, spacing: float, offset: float, align_right: bool) -> str:
+def create_start(context: bpy.types.Context, spacing: float, offset: float, align_right: bool) -> str:
     """Adds the next AC_START_<n>, staggered behind the previous grid slot."""
     prefix = AC_OBJ_PREFIX['START']
     existing = get_numbered(prefix)
@@ -112,7 +111,7 @@ def create_start(context: Any, spacing: float, offset: float, align_right: bool)
     return f'Created {obj.name}'
 
 
-def create_pit(context: Any, spacing: float) -> str:
+def create_pit(context: bpy.types.Context, spacing: float) -> str:
     """Adds the next AC_PIT_<n>, in a line behind the previous pit box."""
     prefix = AC_OBJ_PREFIX['PIT']
     existing = get_numbered(prefix)
@@ -128,7 +127,7 @@ def create_pit(context: Any, spacing: float) -> str:
     return f'Created {obj.name}'
 
 
-def create_hotlap(context: Any) -> str:
+def create_hotlap(context: bpy.types.Context) -> str:
     """Adds AC_HOTLAP_START_0 at the 3D cursor. AC only uses one hotlap start."""
     name = f"{AC_OBJ_PREFIX['HOTLAP']}_0"
     obj = bpy.data.objects.get(name)
@@ -141,7 +140,7 @@ def create_hotlap(context: Any) -> str:
     return f'Created {name}'
 
 
-def create_timing(context: Any, width: float) -> str:
+def create_timing(context: bpy.types.Context, width: float) -> str:
     """Adds the next AC_TIME_<n>_L / AC_TIME_<n>_R gate pair centered on the 3D cursor."""
     prefix = AC_OBJ_PREFIX['TIME']
     existing = set(get_numbered(prefix, '_L')) | set(get_numbered(prefix, '_R'))

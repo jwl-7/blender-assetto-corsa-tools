@@ -1,10 +1,10 @@
 import bpy
 import mathutils
 import math
-from typing import Any, Set
+from typing import Any, BinaryIO
 from .kn5_writer import KN5Writer
 
-DRIVER_BONES: Set[str] = {
+DRIVER_BONES: set[str] = {
     'DRIVER_RIG_Leg_L',
     'DRIVER_RIG_Shin_L',
     'DRIVER_RIG_Hill_L',
@@ -60,7 +60,7 @@ class KSAnimWriter(KN5Writer):
 
     def __init__(
         self,
-        file: Any,
+        file: BinaryIO,
         context: bpy.types.Context,
         filepath: str,
         selection_type: str,
@@ -139,16 +139,6 @@ class KSAnimWriter(KN5Writer):
             frame_start = int(min(a.frame_range[0] for a in actions))
             frame_end = int(max(a.frame_range[1] for a in actions))
 
-        # armatures without an action fall back to the last one in the file
-        unassigned_armatures: list[bpy.types.Object] = []
-        for obj in context_objects:
-            if obj.type == 'ARMATURE' and bpy.data.actions:
-                if not obj.animation_data:
-                    obj.animation_data_create()
-                if not obj.animation_data.action:
-                    unassigned_armatures.append(obj)
-                    obj.animation_data.action = bpy.data.actions[-1]
-
         rnge: range = range(frame_end, frame_start - 1, -1) if self.reverse_animation else range(frame_start, frame_end + 1)
 
         for f in rnge:
@@ -162,9 +152,6 @@ class KSAnimWriter(KN5Writer):
                     self._add_frame(obj)
             for bone in context_bones:
                 self._add_bone_frame(bone)
-
-        for obj in unassigned_armatures:
-            obj.animation_data.action = None
 
         self.write_uint(2)
         self.write_uint(len(self.objects))
@@ -181,7 +168,7 @@ class KNHWriter(KN5Writer):
 
     def __init__(
         self,
-        file: Any,
+        file: BinaryIO,
         context: bpy.types.Context,
         filepath: str,
         selection_type: str,

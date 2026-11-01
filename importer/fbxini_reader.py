@@ -22,7 +22,7 @@ def parse_ini(filepath: str) -> dict[str, dict[str, str]]:
     return sections
 
 
-def parse_float(s: Any) -> float:
+def parse_float(s: str) -> float:
     """Converts a string or object to a float, returning 0.0 on failure."""
     try:
         return float(str(s).strip())

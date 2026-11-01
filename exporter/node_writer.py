@@ -1,8 +1,9 @@
 import os
 import re
+import bpy
 import bmesh
 from math import radians
-from typing import Any
+from typing import Any, BinaryIO
 from mathutils import Matrix, Vector
 from .exporter_utils import (
     compile_name_matches,
@@ -11,6 +12,7 @@ from .exporter_utils import (
     get_active_material_texture_slot,
 )
 from .kn5_writer import KN5Writer
+from .material_writer import MaterialWriter
 from ..utils.constants import ASSETTO_CORSA_OBJECTS
 
 
@@ -40,17 +42,17 @@ NODE_SETTINGS: tuple = (
 class NodeWriter(KN5Writer):
     def __init__(
         self,
-        file: Any,
-        context: Any,
+        file: BinaryIO,
+        context: bpy.types.Context,
         settings: dict[str, Any],
         warnings: list[str],
-        material_writer: Any
+        material_writer: MaterialWriter
     ):
         super().__init__(file)
-        self.context: Any = context
+        self.context: bpy.types.Context = context
         self.settings: dict[str, Any] = settings
         self.warnings: list[str] = warnings
-        self.material_writer: Any = material_writer
+        self.material_writer: MaterialWriter = material_writer
         self.node_settings: list['NodeSettings'] = []
         self.ac_objects: list[re.Pattern] = []
         self._init_assetto_corsa_objects()
@@ -78,7 +80,7 @@ class NodeWriter(KN5Writer):
             if not obj.parent:
                 self._write_object(obj)
 
-    def _write_object(self, obj: Any):
+    def _write_object(self, obj: bpy.types.Object):
         if not obj.name.startswith('__'):
             if obj.type == 'MESH' and self._is_ac_object(obj.name):
                 self._write_ac_mesh_node(obj)
@@ -91,13 +93,13 @@ class NodeWriter(KN5Writer):
             for child in obj.children:
                 self._write_object(child)
 
-    def _any_child_is_mesh(self, obj: Any) -> bool:
+    def _any_child_is_mesh(self, obj: bpy.types.Object) -> bool:
         for child in obj.children:
             if child.type in ['MESH', 'CURVE'] or self._any_child_is_mesh(child):
                 return True
         return False
 
-    def _write_base_node(self, obj: Any | None, node_name: str):
+    def _write_base_node(self, obj: bpy.types.Object | None, node_name: str):
         node_data: dict[str, Any] = {}
         matrix: Matrix | None = None
         num_children: int = 0
@@ -129,7 +131,7 @@ class NodeWriter(KN5Writer):
         self.write_bool(node_data['active'])
         self.write_matrix(node_data['transform'])
 
-    def _write_ac_mesh_node(self, obj: Any):
+    def _write_ac_mesh_node(self, obj: bpy.types.Object):
         """Writes an AC object mesh (start, pit, timing, ...) as a plain node, AC only reads its transform."""
         node_data: dict[str, Any] = {}
         node_data['name'] = obj.name
@@ -138,7 +140,7 @@ class NodeWriter(KN5Writer):
         node_data['transform'] = convert_matrix(obj.matrix_local @ AC_OBJECT_MESH_TO_NODE)
         self._write_base_node_data(node_data)
 
-    def _write_mesh_node(self, obj: Any):
+    def _write_mesh_node(self, obj: bpy.types.Object):
         divided_meshes: list['Mesh'] = self._split_object_by_materials(obj)
         divided_meshes = self._split_meshes_for_vertex_limit(divided_meshes)
         if obj.parent or len(divided_meshes) > 1:
@@ -151,7 +153,7 @@ class NodeWriter(KN5Writer):
                 transform_matrix = convert_matrix(obj.parent.matrix_world.inverted())
             node_data['transform'] = transform_matrix
             self._write_base_node_data(node_data)
-        node_properties: 'NodeProperties' = NodeProperties(obj)
+        node_properties: 'NodeExportData' = NodeExportData(obj)
         for node_setting in self.node_settings:
             node_setting.apply_settings_to_node(node_properties)
         for mesh in divided_meshes:
@@ -162,9 +164,9 @@ class NodeWriter(KN5Writer):
 
     def _write_mesh(
         self,
-        obj: Any,
+        obj: bpy.types.Object,
         mesh: 'Mesh',
-        node_properties: 'NodeProperties'
+        node_properties: 'NodeExportData'
     ):
         self._write_node_class('Mesh')
         self.write_string(obj.name)
@@ -222,11 +224,11 @@ class NodeWriter(KN5Writer):
         self.write_vector3(center)
         self.write_float(radius)
 
-    def _split_object_by_materials(self, obj: Any) -> list['Mesh']:
+    def _split_object_by_materials(self, obj: bpy.types.Object) -> list['Mesh']:
         meshes: list['Mesh'] = []
-        mesh_copy: Any = obj.to_mesh()
+        mesh_copy: bpy.types.Mesh = obj.to_mesh()
 
-        bm: Any = bmesh.new()
+        bm: bmesh.types.BMesh = bmesh.new()
         bm.from_mesh(mesh_copy)
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         bm.to_mesh(mesh_copy)
@@ -235,10 +237,10 @@ class NodeWriter(KN5Writer):
         try:
             mesh_copy.calc_loop_triangles()
             mesh_copy.calc_tangents()
-            mesh_vertices: list[Any] = mesh_copy.vertices[:]
-            mesh_loops: list[Any] = mesh_copy.loops[:]
-            mesh_triangles: list[Any] = mesh_copy.loop_triangles[:]
-            uv_layer: Any = mesh_copy.uv_layers.active
+            mesh_vertices: list[bpy.types.MeshVertex] = mesh_copy.vertices[:]
+            mesh_loops: list[bpy.types.MeshLoop] = mesh_copy.loops[:]
+            mesh_triangles: list[bpy.types.MeshLoopTriangle] = mesh_copy.loop_triangles[:]
+            uv_layer: bpy.types.MeshUVLoopLayer | None = mesh_copy.uv_layers.active
             matrix: Matrix = obj.matrix_world
 
             if not mesh_copy.materials:
@@ -259,7 +261,7 @@ class NodeWriter(KN5Writer):
                         continue
                     face_indices: list[int] = []
                     for loop_index in triangle.loops:
-                        loop: Any = mesh_loops[loop_index]
+                        loop: bpy.types.MeshLoop = mesh_loops[loop_index]
                         local_position: Vector = matrix @ mesh_vertices[loop.vertex_index].co
                         converted_position: Vector = convert_vector3(local_position)
                         converted_normal: Vector = convert_vector3(loop.normal)
@@ -312,16 +314,16 @@ class NodeWriter(KN5Writer):
 
     def _calculate_uvs(
         self,
-        obj: Any,
-        mesh: Any,
+        obj: bpy.types.Object,
+        mesh: bpy.types.Mesh,
         material_id: int,
         co: Vector
     ) -> tuple:
         size: Vector = obj.dimensions
         x: float = co[0] / size[0]
         y: float = co[1] / size[1]
-        mat: Any = mesh.materials[material_id]
-        texture_node: Any = get_active_material_texture_slot(mat)
+        mat: bpy.types.Material = mesh.materials[material_id]
+        texture_node: bpy.types.ShaderNodeTexImage | None = get_active_material_texture_slot(mat)
         if texture_node:
             x *= texture_node.texture_mapping.scale[0]
             y *= texture_node.texture_mapping.scale[1]
@@ -330,9 +332,9 @@ class NodeWriter(KN5Writer):
         return (x, y)
 
 
-class NodeProperties:
-    def __init__(self, node: Any):
-        ac_node: Any = node.assettoCorsa
+class NodeExportData:
+    def __init__(self, node: bpy.types.Object):
+        ac_node: bpy.types.Object = node.assettoCorsa
         self.name: str = node.name
         self.lodIn: float = ac_node.lodIn
         self.lodOut: float = ac_node.lodOut
@@ -352,7 +354,7 @@ class NodeSettings:
         self.data: dict[str, Any] = settings[NODES][node_settings_key]
         self.name_matches: list[re.Pattern] = compile_name_matches(node_settings_key)
 
-    def apply_settings_to_node(self, node: NodeProperties):
+    def apply_settings_to_node(self, node: NodeExportData):
         if not any(regex.match(node.name) for regex in self.name_matches):
             return
         for setting in NODE_SETTINGS:

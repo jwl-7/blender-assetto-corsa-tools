@@ -1,10 +1,9 @@
 """Exports the scene to FBX with the settings ksEditor expects for tracks."""
 
 import bpy
-from typing import Any
 
 
-def export_fbx(context: Any, filepath: str, use_selection: bool):
+def export_fbx(context: bpy.types.Context, filepath: str, use_selection: bool):
     """Exports to FBX for ksEditor."""
     bpy.ops.export_scene.fbx(
         filepath=filepath,

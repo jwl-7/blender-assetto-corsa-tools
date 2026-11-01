@@ -1,9 +1,8 @@
 import bpy
 from math import radians
-from typing import Any
 
 
-def add_armature_rotation(context: Any) -> tuple[bool, str]:
+def add_armature_rotation(context: bpy.types.Context) -> tuple[bool, str]:
     """Corrects armature orientation using the rotation 'sandwich' method."""
     obj = context.active_object
 
@@ -24,7 +23,7 @@ def add_armature_rotation(context: Any) -> tuple[bool, str]:
     return True, 'Added 90° rotation to armature.'
 
 
-def add_object_rotation(context: Any) -> tuple[bool, str]:
+def add_object_rotation(context: bpy.types.Context) -> tuple[bool, str]:
     """Adds 90° X rotation to all selected objects using the same 'sandwich' method."""
     objects = list(context.selected_objects)
 

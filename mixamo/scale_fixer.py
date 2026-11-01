@@ -1,9 +1,8 @@
 import bpy
-from typing import Any
 from .action_utils import get_channelbags
 
 
-def fix_scale(obj: Any) -> str:
+def fix_scale(obj: bpy.types.Object) -> str:
     """Fixes mixamo scale from 0.010 -> 1.000 with moving character mesh around during the animation."""
     if obj and obj.animation_data and obj.animation_data.action:
         # initial scale

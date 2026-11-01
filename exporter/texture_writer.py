@@ -1,5 +1,5 @@
 import os
-from typing import Any
+from typing import Any, BinaryIO
 import bpy
 from .kn5_writer import KN5Writer
 from .exporter_utils import get_all_texture_nodes
@@ -11,7 +11,7 @@ DDS_HEADER_BYTES: bytes = b'DDS'
 class TextureWriter(KN5Writer):
     def __init__(
         self,
-        file: Any,
+        file: BinaryIO,
         context: bpy.types.Context,
         settings: dict[str, Any],
         filepath: str,

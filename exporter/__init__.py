@@ -1,7 +1,7 @@
 import traceback
 import os
 import bpy
-from typing import Any
+from typing import Any, BinaryIO
 from bpy.props import BoolProperty, EnumProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper
 from .exporter_utils import read_settings
@@ -17,7 +17,7 @@ from ..utils import register_recursive, unregister_recursive
 class KN5FileWriter(KN5Writer):
     def __init__(
         self,
-        file: Any,
+        file: BinaryIO,
         context: bpy.types.Context,
         settings: dict[str, Any],
         filepath: str,
@@ -82,11 +82,11 @@ class ExportKN5(bpy.types.Operator, ExportHelper):
                     title='Exported successfully',
                     message=os.linesep.join(warnings) if warnings else 'Export completed successfully.'
                 )
-        except:
+        except Exception:
             error: str = traceback.format_exc()
             try:
                 os.remove(self.filepath)
-            except Exception as _:
+            except OSError:
                 pass
             bpy.ops.ac.report_message(
                 'INVOKE_DEFAULT',
@@ -153,11 +153,11 @@ class ExportKSAnim(bpy.types.Operator, ExportHelper):
                 title='Exported successfully',
                 message=os.linesep.join(warnings) if warnings else 'Export completed successfully.'
             )
-        except:
+        except Exception:
             error: str = traceback.format_exc()
             try:
                 os.remove(self.filepath)
-            except Exception as _:
+            except OSError:
                 pass
             bpy.ops.ac.report_message(
                 'INVOKE_DEFAULT',

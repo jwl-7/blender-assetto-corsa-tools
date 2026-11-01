@@ -1,13 +1,12 @@
 import re
 import bpy
-from typing import Any
 from .action_utils import get_channelbags
 
 MIXAMO_PREFIX = 'mixamorig:'
 NUMBERED_PREFIX_PATTERN = re.compile(r'^(mixamorig\d+:)')
 
 
-def rename_rig_bones(obj: Any, find: str, replace: str) -> str:
+def rename_rig_bones(obj: bpy.types.Object, find: str, replace: str) -> str:
     """Renames rig bones.."""
     total = 0
 
@@ -18,7 +17,7 @@ def rename_rig_bones(obj: Any, find: str, replace: str) -> str:
 
     return f'Bones: {total}'
 
-def rename_anim_bones(obj: Any, find: str, replace: str) -> str:
+def rename_anim_bones(obj: bpy.types.Object, find: str, replace: str) -> str:
     """Renames animation/action references."""
     if not (obj.animation_data and obj.animation_data.action):
         return 'Animation: None'
@@ -39,7 +38,7 @@ def rename_anim_bones(obj: Any, find: str, replace: str) -> str:
 
     return f'Action: {act.name}\nGroups: {g_total}\nF-Curves: {f_total}'
 
-def rename_bones(obj: Any, find: str, replace: str) -> str:
+def rename_bones(obj: bpy.types.Object, find: str, replace: str) -> str:
     """Master function to rename bones and update animation data."""
     bone_report = rename_rig_bones(obj, find, replace)
     anim_report = rename_anim_bones(obj, find, replace)
@@ -48,7 +47,7 @@ def rename_bones(obj: Any, find: str, replace: str) -> str:
 
     return f'Changed: {find} -> {replace}\n{bone_report}\n{anim_report}'
 
-def normalize_mixamo_prefix(obj: Any) -> str:
+def normalize_mixamo_prefix(obj: bpy.types.Object) -> str:
     """Renames numbered Mixamo prefixes (mixamorig1:, mixamorig5:, ...) to mixamorig:."""
     prefixes = sorted({
         m.group(1) for bone in obj.data.bones

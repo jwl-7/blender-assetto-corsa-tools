@@ -53,6 +53,6 @@ class KN5Writer:
             for col in range(4):
                 self.write_float(matrix[col][row])
 
-    def write_list(self, L: Iterable[float]):
-        for float_val in L:
+    def write_list(self, values: Iterable[float]):
+        for float_val in values:
             self.write_float(float_val)

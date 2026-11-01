@@ -1,4 +1,7 @@
-def add_acroot(obj) -> tuple[str, bool]:
+import bpy
+
+
+def add_acroot(obj: bpy.types.Object) -> tuple[str, bool]:
     """Add acroot bone as parent of Hips."""
     root = next((b for b in obj.data.edit_bones if b.parent is None), None)
 

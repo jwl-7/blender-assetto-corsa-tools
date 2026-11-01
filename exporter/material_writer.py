@@ -1,7 +1,7 @@
 import os
 import re
 import bpy
-from typing import Any
+from typing import Any, BinaryIO
 from .exporter_utils import compile_name_matches, get_texture_nodes
 from .kn5_writer import KN5Writer
 
@@ -36,14 +36,14 @@ TEXTURES: str = 'textures'
 class MaterialWriter(KN5Writer):
     def __init__(
         self,
-        file: Any,
+        file: BinaryIO,
         context: bpy.types.Context,
         settings: dict[str, Any],
         warnings: list[str]
     ):
         super().__init__(file)
 
-        self.available_materials: dict[str, MaterialProperties] = {}
+        self.available_materials: dict[str, MaterialExportData] = {}
         self.material_positions: dict[str, int] = {}
         self.material_settings: list[MaterialSettings] = []
         self.context: bpy.types.Context = context
@@ -58,7 +58,7 @@ class MaterialWriter(KN5Writer):
             material = self.available_materials[material_name]
             self._write_material(material)
 
-    def _write_material(self, material: 'MaterialProperties'):
+    def _write_material(self, material: 'MaterialExportData'):
         """Binary write for a single material."""
         self.write_string(material.name)
         self.write_string(material.shaderName)
@@ -99,7 +99,7 @@ class MaterialWriter(KN5Writer):
             if material.users == 0:
                 self.warnings.append(f"Ignoring unused material '{material.name}'")
             elif not material.name.startswith('__'):
-                material_properties = MaterialProperties(material)
+                material_properties = MaterialExportData(material)
                 for setting in self.material_settings:
                     setting.apply_settings_to_material(material_properties)
                 if not material_properties.texture_mapping:
@@ -119,7 +119,7 @@ class ShaderProperty:
         self.valueC: tuple[float, float, float] = (0.0, 0.0, 0.0)
         self.valueD: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
 
-    def fill(self, prop: Any):
+    def fill(self, prop: 'ShaderPropertyItem'):
         """Fills property values from a Blender property group."""
         self.valueA = prop.valueA
         self.valueB = prop.valueB
@@ -127,10 +127,10 @@ class ShaderProperty:
         self.valueD = prop.valueD
 
 
-class MaterialProperties:
+class MaterialExportData:
     def __init__(self, material: bpy.types.Material):
         self.name: str = material.name
-        ac_mat: Any = material.assettoCorsa
+        ac_mat = material.assettoCorsa
         self.shaderName: str = ac_mat.shaderName
         self.alphaBlendMode: int = int(ac_mat.alphaBlendMode)
         self.alphaTested: bool = ac_mat.alphaTested
@@ -140,7 +140,7 @@ class MaterialProperties:
 
     def copy_shader_properties(self, material: bpy.types.Material) -> dict[str, ShaderProperty]:
         """Copies shader properties from Blender to internal storage."""
-        ac_mat: Any = material.assettoCorsa
+        ac_mat = material.assettoCorsa
         properties: dict[str, ShaderProperty] = {}
         for shader_property in ac_mat.shaderProperties:
             new_property = ShaderProperty(shader_property.name)
@@ -183,7 +183,7 @@ class MaterialSettings:
         self.warnings: list[str] = warnings
         self.name_matches: list[re.Pattern] = compile_name_matches(material_settings_key)
 
-    def apply_settings_to_material(self, material: MaterialProperties):
+    def apply_settings_to_material(self, material: MaterialExportData):
         """Applies fbx.ini settings to a material, empty and zero values keep the Blender value."""
         if not any(regex.match(material.name) for regex in self.name_matches):
             return
