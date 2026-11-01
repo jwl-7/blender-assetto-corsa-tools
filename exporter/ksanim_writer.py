@@ -59,6 +59,16 @@ MAT_SCALE_M = mathutils.Matrix.Diagonal((0.01, 0.01, 0.01, 1.0))
 CM_TO_M = 0.01
 
 
+def to_ac_name(name: str) -> str:
+    """Returns the name AC uses (DRIVER_RIG_Arm_L -> DRIVER:RIG_Arm_L)."""
+    return 'DRIVER:' + name[7:] if name.startswith('DRIVER_') else name
+
+
+def is_driver_bone(name: str) -> bool:
+    """Checks a bone against DRIVER_BONES, with either the DRIVER_ or DRIVER: spelling."""
+    return name.replace('DRIVER:', 'DRIVER_', 1) in DRIVER_BONES
+
+
 class KSAnimWriter(KN5Writer):
     """Writer for AC Anim (.ksanim) files."""
 
@@ -84,7 +94,7 @@ class KSAnimWriter(KN5Writer):
 
     def _add_obj(self, obj: bpy.types.Object | bpy.types.PoseBone):
         name = obj.name
-        self.objects[name] = { 'name': name, 'frames': []}
+        self.objects[name] = { 'name': to_ac_name(name), 'frames': []}
         self.draw_order.append(name)
 
     def _add_frame(self, obj: bpy.types.Object):
@@ -97,11 +107,11 @@ class KSAnimWriter(KN5Writer):
 
     def _add_bone_frame(self, bone: bpy.types.PoseBone):
         bmat = bone.matrix.copy()
-        if self.fix_bone_rotation and bone.name in DRIVER_BONES or bone.name == 'acroot':
+        if self.fix_bone_rotation and is_driver_bone(bone.name) or bone.name == 'acroot':
             bmat @= MAT_ROTATE_X_180
         if bone.parent:
             pmat = bone.parent.matrix.copy()
-            if self.fix_bone_rotation and bone.parent.name in DRIVER_BONES or bone.name == 'acroot':
+            if self.fix_bone_rotation and is_driver_bone(bone.parent.name) or bone.name == 'acroot':
                 pmat @= MAT_ROTATE_X_180
             mat = pmat.inverted() @ bmat
         else:
@@ -135,6 +145,14 @@ class KSAnimWriter(KN5Writer):
         for bone in context_bones:
             self._add_obj(bone)
 
+        # cover every action in use, leftover actions from old imports are ignored
+        frame_start: int = scene.frame_start
+        frame_end: int = scene.frame_end
+        actions: list[bpy.types.Action] = [a for a in bpy.data.actions if a.users and a.frame_range[1] > 0]
+        if actions:
+            frame_start = int(min(a.frame_range[0] for a in actions))
+            frame_end = int(max(a.frame_range[1] for a in actions))
+
         original_actions: dict[bpy.types.Object, bpy.types.Action | None] = {}
         for obj in context_objects:
             if obj.type == 'ARMATURE':
@@ -143,13 +161,6 @@ class KSAnimWriter(KN5Writer):
                 original_actions[obj] = obj.animation_data.action
                 for action in bpy.data.actions:
                     obj.animation_data.action = action
-
-        frame_start: int = scene.frame_start
-        frame_end: int = scene.frame_end
-        for action in bpy.data.actions:
-            if action.frame_range[1] > 0:
-                frame_start, frame_end = int(action.frame_range[0]), int(action.frame_range[1])
-                break
 
         rnge: range = range(frame_end, frame_start - 1, -1) if self.reverse_animation else range(frame_start, frame_end + 1)
 
@@ -204,7 +215,7 @@ class KNHWriter(KN5Writer):
                 self._write_recursive_knh_obj(o)
 
     def _write_recursive_knh_obj(self, obj: bpy.types.Object):
-        self.write_string(obj.name)
+        self.write_string(to_ac_name(obj.name))
 
         bmat = obj.matrix_local.copy()
         if obj.parent:
@@ -227,15 +238,15 @@ class KNHWriter(KN5Writer):
             self._write_recursive_knh_obj(o)
 
     def _write_recursive_knh_bone(self, bone: bpy.types.PoseBone):
-        self.write_string(bone.name)
+        self.write_string(to_ac_name(bone.name))
 
         bmat = bone.matrix.copy()
-        if self.fix_bone_rotation and bone.name in DRIVER_BONES or bone.name == 'acroot':
+        if self.fix_bone_rotation and is_driver_bone(bone.name) or bone.name == 'acroot':
             bmat @= MAT_ROTATE_X_180
 
         if bone.parent:
             pmat = bone.parent.matrix.copy()
-            if self.fix_bone_rotation and bone.parent.name in DRIVER_BONES or bone.name == 'acroot':
+            if self.fix_bone_rotation and is_driver_bone(bone.parent.name) or bone.name == 'acroot':
                 pmat @= MAT_ROTATE_X_180
             mat = (pmat.inverted() @ bmat).transposed()
         else:
