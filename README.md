@@ -4,10 +4,10 @@ Blender add-on for Assetto Corsa modding: export cars, tracks, drivers, and pede
 
 ## Features
 
+### KN5 Export
 * File format version 5
 * Export blender car -> kn5
 * Export blender track -> kn5
-* Export blender anim -> ksanim
 * Process ksEditor Persistence (`fbx.ini`) on export
 * Blender mesh objects as kn5 geometry
 * Blender image textures as kn5 textures
@@ -15,16 +15,28 @@ Blender add-on for Assetto Corsa modding: export cars, tracks, drivers, and pede
 * Multiple materials per object
 * Bundle texture folder
 
+### KSANIM Export
+* Export blender anim -> ksanim
+* Export all objects, selected objects, or selected bones
+* Driver animations: reverse animation, `DRIVER_` -> `DRIVER:` bone names, bone rotation fix
+* Export `driver_base_pos.knh`
+
 ### Track Tools
 * Create AC objects: start grid, pit boxes, hotlap start, timing gates
 * Export FBX for ksEditor with the settings AC expects
 * Generate `fbx.ini` without ksEditor
 * Convert textures to DDS with NVIDIA Texture Tools
 
+### Car Tools
+* Create simple suspension empties (`SUSP_`, `WHEEL_`)
+* Create complex suspension empties (`HUB_`, `SUSP_`, `WHEEL_`)
+* Create steering empties (`STEER_HR`, `STEER_LR`)
+
 ### Mixamo / Character Tools
 * One-click Mixamo fix: add `acroot` bone, rename `mixamorig<N>:` bones to `mixamorig:`, fix scale
 * Add 90° rotation to an armature or to any selected objects
-* Configure character `fbx.ini` material values
+* Configure character `fbx.ini`: material values, and texture slots filled from the Blender image nodes
+* Log the mesh -> material -> texture mapping
 
 ## Technical
 
@@ -45,7 +57,7 @@ Blender add-on for Assetto Corsa modding: export cars, tracks, drivers, and pede
 1. Download the `blender_assetto_corsa_tools.zip` from the [latest Release](https://github.com/jwl-7/blender-assetto-corsa-tools/releases/latest).
 2. Start Blender and drag the zip file into the Blender window
     - Or go to `Edit` > `Preferences` > `Get Extensions`, click the `v` menu (top right) > `Install from Disk...` and select the zip file
-3. Make sure the `Assetto Corsa (.kn5) (.ksanim)` extension is enabled
+3. Make sure the `Assetto Corsa Tools` extension is enabled
 4. Press `N` and then go to `Assetto Corsa` tab
 
 If NVIDIA Texture Tools is not installed at the default location, set the path to `nvtt_export.exe` in the add-on preferences.
