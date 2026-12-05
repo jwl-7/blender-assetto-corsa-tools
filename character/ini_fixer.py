@@ -1,6 +1,8 @@
 """Fixes a KsEditor FBX INI file with correct AC character material properties."""
 
 import re
+import bpy
+from ..exporter import fbxini_writer
 
 TARGET_VALUES = {
     'ksAmbient':     '0.3',
@@ -21,6 +23,7 @@ def fix_ini(input_path: str) -> tuple[bool, str]:
     output = []
     current_material_name = None
     current_var_name = None
+    current_slots: dict[str, str] = {}
 
     for line in lines:
         stripped = line.rstrip('\r\n')
@@ -28,6 +31,8 @@ def fix_ini(input_path: str) -> tuple[bool, str]:
         if stripped.startswith('NAME='):
             current_material_name = stripped[5:].strip()
             current_var_name = None
+            material = bpy.data.materials.get(current_material_name)
+            current_slots = dict(fbxini_writer.get_material_textures(material)) if material else {}
             output.append(line)
             continue
 
@@ -60,7 +65,9 @@ def fix_ini(input_path: str) -> tuple[bool, str]:
         res_tex_match = re.match(r'^(RES_\d+_TEXTURE)=(.+)', stripped)
         if res_tex_match:
             key = res_tex_match.group(1)
-            if current_var_name == 'txDiffuse':
+            if current_var_name in current_slots:
+                output.append(f'{key}={current_slots[current_var_name]}\n')
+            elif current_var_name == 'txDiffuse':
                 tex = f'{current_material_name}.dds' if current_material_name else 'NULL.dds'
                 output.append(f'{key}={tex}\n')
             elif current_var_name in ('txNormal', 'txMaps', 'txDetail'):
@@ -74,4 +81,8 @@ def fix_ini(input_path: str) -> tuple[bool, str]:
     with open(input_path, 'w', encoding='utf-8') as f:
         f.writelines(output)
 
-    return True, f'File updated successfully:\n{input_path}\n\nNOTE: txDiffuse is set to <MATERIAL_NAME>.dds\nReplace with your actual texture filenames if needed.'
+    return True, (
+        f'File updated successfully:\n{input_path}\n\n'
+        'Texture names come from the Blender materials (Shader Input Name of each image node).\n'
+        'Slots without an image get NULL.dds, or <MATERIAL_NAME>.dds for txDiffuse.'
+    )
