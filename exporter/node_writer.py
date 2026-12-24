@@ -12,6 +12,7 @@ from .exporter_utils import (
     get_active_material_texture_slot,
 )
 from .kn5_writer import KN5Writer
+from .ksanim_writer import to_ac_name
 from .material_writer import MaterialWriter
 from ..utils.constants import ASSETTO_CORSA_OBJECTS
 
@@ -27,6 +28,13 @@ NODE_CLASS: dict[str, int] = {
 # AC object meshes are built Y up / Z forward for ksEditor (FBX keeps local axes),
 # this undoes that rotation so convert_matrix gives the same node orientation.
 AC_OBJECT_MESH_TO_NODE: Matrix = Matrix.Rotation(radians(-90), 4, 'X')
+
+# turns Blender's Z up space into AC's Y up space, bones keep their own axes and only their armature is turned
+BLENDER_TO_AC: Matrix = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
+
+SKINNED_SHADER: str = 'ksSkinnedMesh'
+
+MAX_BONE_WEIGHTS: int = 4
 
 NODE_SETTINGS: tuple = (
     'lodIn',
@@ -55,6 +63,8 @@ class NodeWriter(KN5Writer):
         self.material_writer: MaterialWriter = material_writer
         self.node_settings: list['NodeSettings'] = []
         self.ac_objects: list[re.Pattern] = []
+        self.skinned_armatures: set[str] = set()
+        self._init_skinned_armatures()
         self._init_assetto_corsa_objects()
         self._init_node_settings()
 
@@ -67,6 +77,24 @@ class NodeWriter(KN5Writer):
     def _init_assetto_corsa_objects(self):
         for obj_name in ASSETTO_CORSA_OBJECTS:
             self.ac_objects.append(re.compile(f'^{obj_name}$'))
+
+    def _init_skinned_armatures(self):
+        for obj in self.context.blend_data.objects:
+            armature: bpy.types.Object | None = self._get_skin_armature(obj)
+            if armature and not obj.name.startswith('__'):
+                self.skinned_armatures.add(armature.name)
+
+    @staticmethod
+    def _get_skin_armature(obj: bpy.types.Object) -> bpy.types.Object | None:
+        """Returns the armature that deforms a mesh, None for a rigid mesh."""
+        if obj.type != 'MESH':
+            return None
+        armature: bpy.types.Object | None = obj.find_armature()
+        if not armature or armature.name.startswith('__'):
+            return None
+        if not any(group.name in armature.data.bones for group in obj.vertex_groups):
+            return None
+        return armature
 
     def _is_ac_object(self, name: str) -> bool:
         for regex in self.ac_objects:
@@ -101,6 +129,8 @@ class NodeWriter(KN5Writer):
                 if obj.children:
                     raise Exception(f"A mesh cannot contain children ('{obj.name}')")
                 self._write_mesh_node(obj)
+            elif obj.name in self.skinned_armatures:
+                self._write_armature_node(obj)
             else:
                 self._write_base_node(obj, obj.name)
             yield obj
@@ -128,6 +158,8 @@ class NodeWriter(KN5Writer):
                 msg += f"\tRename it to '__{obj.name}' if you do not want to export it."
                 self.warnings.append(msg)
             matrix = convert_matrix(obj.matrix_local)
+            if obj.parent and obj.parent.name in self.skinned_armatures:
+                matrix = BLENDER_TO_AC.inverted() @ matrix
             for child in obj.children:
                 if not child.name.startswith('__'):
                     num_children += 1
@@ -144,6 +176,34 @@ class NodeWriter(KN5Writer):
         self.write_uint(node_data['childCount'])
         self.write_bool(node_data['active'])
         self.write_matrix(node_data['transform'])
+
+    def _write_armature_node(self, obj: bpy.types.Object):
+        """Writes an armature that deforms a mesh and all its bones in the rest pose."""
+        root_bones: list[bpy.types.Bone] = [bone for bone in obj.data.bones if not bone.parent]
+        matrix: Matrix = BLENDER_TO_AC @ obj.matrix_local
+        if obj.parent and obj.parent.name in self.skinned_armatures:
+            matrix = obj.matrix_local
+        node_data: dict[str, Any] = {}
+        node_data['name'] = obj.name
+        node_data['childCount'] = len(root_bones) + sum(1 for child in obj.children if not child.name.startswith('__'))
+        node_data['active'] = True
+        node_data['transform'] = matrix
+        self._write_base_node_data(node_data)
+        for bone in root_bones:
+            self._write_bone_node(bone)
+
+    def _write_bone_node(self, bone: bpy.types.Bone):
+        """Writes a bone and its children as plain nodes, with the same axes as the ksanim export."""
+        node_data: dict[str, Any] = {}
+        node_data['name'] = to_ac_name(bone.name)
+        node_data['childCount'] = len(bone.children)
+        node_data['active'] = True
+        node_data['transform'] = bone.matrix_local
+        if bone.parent:
+            node_data['transform'] = bone.parent.matrix_local.inverted() @ bone.matrix_local
+        self._write_base_node_data(node_data)
+        for child in bone.children:
+            self._write_bone_node(child)
 
     def _write_ac_mesh_node(self, obj: bpy.types.Object):
         """Writes an AC object mesh (start, pit, timing, ...) as a plain node, AC only reads its transform."""
@@ -163,15 +223,64 @@ class NodeWriter(KN5Writer):
             node_data['childCount'] = len(divided_meshes)
             node_data['active'] = True
             transform_matrix: Matrix = Matrix()
-            if obj.parent:
+            if obj.parent and obj.parent.name in self.skinned_armatures:
+                transform_matrix = (BLENDER_TO_AC @ obj.parent.matrix_world).inverted()
+            elif obj.parent:
                 transform_matrix = convert_matrix(obj.parent.matrix_world.inverted())
             node_data['transform'] = transform_matrix
             self._write_base_node_data(node_data)
         node_properties: 'NodeExportData' = NodeExportData(obj)
         for node_setting in self.node_settings:
             node_setting.apply_settings_to_node(node_properties)
+        bones: list[tuple[str, Matrix]] = self._get_bind_matrices(obj)
+        if bones:
+            self._check_skinned_materials(obj, divided_meshes)
         for mesh in divided_meshes:
-            self._write_mesh(obj, mesh, node_properties)
+            self._write_mesh(obj, mesh, node_properties, bones)
+
+    def _get_bind_matrices(self, obj: bpy.types.Object) -> list[tuple[str, Matrix]]:
+        """Returns the name and the inverse rest matrix of every bone, empty for a rigid mesh."""
+        armature: bpy.types.Object | None = self._get_skin_armature(obj)
+        if not armature:
+            return []
+        matrix: Matrix = BLENDER_TO_AC @ armature.matrix_world
+        return [(to_ac_name(bone.name), (matrix @ bone.matrix_local).inverted()) for bone in armature.data.bones]
+
+    def _get_skin(self, obj: bpy.types.Object, mesh: bpy.types.Mesh) -> list[tuple]:
+        """Returns the weights and bone indices of every vertex, empty for a rigid mesh."""
+        armature: bpy.types.Object | None = self._get_skin_armature(obj)
+        if not armature:
+            return []
+        bone_positions: dict[str, int] = {bone.name: i for i, bone in enumerate(armature.data.bones)}
+        group_bones: dict[int, int] = {
+            group.index: bone_positions[group.name] for group in obj.vertex_groups if group.name in bone_positions
+        }
+        skin: list[tuple] = []
+        unweighted: int = 0
+        for vertex in mesh.vertices:
+            weights: list[tuple[float, int]] = sorted(
+                ((g.weight, group_bones[g.group]) for g in vertex.groups if g.group in group_bones and g.weight > 0),
+                key=lambda k: -k[0]
+            )[:MAX_BONE_WEIGHTS]
+            if not weights:
+                unweighted += 1
+                weights = [(1.0, 0)]
+            total: float = sum(weight for weight, _bone in weights)
+            unused: int = MAX_BONE_WEIGHTS - len(weights)
+            skin.append((
+                *(weight / total for weight, _bone in weights), *(0.0,) * unused,
+                *(float(bone) for _weight, bone in weights), *(-1.0,) * unused
+            ))
+        if unweighted:
+            self.warnings.append(f"{unweighted} vertices of '{obj.name}' have no bone weights, they follow the first bone")
+        return skin
+
+    def _check_skinned_materials(self, obj: bpy.types.Object, meshes: list['Mesh']):
+        """Warns about materials that can't draw a mesh with bones."""
+        for name, position in self.material_writer.material_positions.items():
+            shader: str = self.material_writer.available_materials[name].shaderName
+            if shader != SKINNED_SHADER and any(mesh.material_id == position for mesh in meshes):
+                self.warnings.append(f"'{obj.name}' has bones, material '{name}' needs {SKINNED_SHADER} (now {shader})")
 
     def _write_node_class(self, node_class: str):
         self.write_uint(NODE_CLASS[node_class])
@@ -180,9 +289,10 @@ class NodeWriter(KN5Writer):
         self,
         obj: bpy.types.Object,
         mesh: 'Mesh',
-        node_properties: 'NodeExportData'
+        node_properties: 'NodeExportData',
+        bones: list[tuple[str, Matrix]]
     ):
-        self._write_node_class('Mesh')
+        self._write_node_class('SkinnedMesh' if bones else 'Mesh')
         self.write_string(obj.name)
         self.write_uint(0)
         is_active: bool = True
@@ -190,6 +300,11 @@ class NodeWriter(KN5Writer):
         self.write_bool(node_properties.castShadows)
         self.write_bool(node_properties.visible)
         self.write_bool(node_properties.transparent)
+        if bones:
+            self.write_uint(len(bones))
+            for bone_name, bind_matrix in bones:
+                self.write_string(bone_name)
+                self.write_matrix(bind_matrix)
         if len(mesh.vertices) > 2**16:
             raise Exception(f"Only {2**16} vertices per mesh allowed. ('{obj.name}')")
         self.write_uint(len(mesh.vertices))
@@ -198,6 +313,8 @@ class NodeWriter(KN5Writer):
             self.write_vector3(vertex.normal)
             self.write_vector2(vertex.uv)
             self.write_vector3(vertex.tangent)
+            if bones:
+                self.write_list(vertex.skin)
         self.write_uint(len(mesh.indices))
         for i in mesh.indices:
             self.write_ushort(i)
@@ -209,6 +326,8 @@ class NodeWriter(KN5Writer):
         self.write_uint(node_properties.layer)
         self.write_float(node_properties.lodIn)
         self.write_float(node_properties.lodOut)
+        if bones:
+            return
         self._write_bounding_sphere(mesh.vertices)
         self.write_bool(node_properties.renderable)
 
@@ -258,6 +377,7 @@ class NodeWriter(KN5Writer):
             mesh_loops: list[bpy.types.MeshLoop] = mesh_copy.loops[:]
             mesh_triangles: list[bpy.types.MeshLoopTriangle] = mesh_copy.loop_triangles[:]
             uv_layer: bpy.types.MeshUVLoopLayer | None = mesh_copy.uv_layers.active
+            skin: list[tuple] = self._get_skin(obj, mesh_copy)
             matrix: Matrix = obj.matrix_world
             # vertices are written in world space, so normals and tangents need the object's rotation too
             rotation: Matrix = matrix.to_3x3()
@@ -296,6 +416,8 @@ class NodeWriter(KN5Writer):
                             uv = self._calculate_uvs(obj, mesh_copy, material_index, local_position)
 
                         vertex: 'UvVertex' = UvVertex(converted_position, converted_normal, uv, converted_tangent)
+                        if skin:
+                            vertex.skin = skin[loop.vertex_index]
                         if vertex not in vertices:
                             new_index: int = len(vertices)
                             vertices[vertex] = new_index
@@ -389,6 +511,8 @@ class UvVertex:
         self.normal: Vector = normal
         self.uv: tuple = uv
         self.tangent: Vector = tangent
+        # weights and bone indices of a skinned mesh
+        self.skin: tuple = ()
         self.hash: int | None = None
 
     def __hash__(self) -> int:
@@ -421,7 +545,7 @@ class UvVertex:
                 or self.tangent[1] != other.tangent[1]
                 or self.tangent[2] != other.tangent[2]):
             return False
-        return True
+        return self.skin == other.skin
 
 
 class Mesh:
