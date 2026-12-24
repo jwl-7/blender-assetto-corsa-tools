@@ -10,7 +10,7 @@ Image textures are listed as <image name>.dds, materials without an image textur
 import os
 import re
 import bpy
-from typing import Any
+from typing import Any, Iterator
 from .exporter_utils import get_texture_nodes
 from ..importer.fbxini_reader import parse_ini
 
@@ -157,12 +157,12 @@ def get_materials(objects: list[bpy.types.Object]) -> list[bpy.types.Material]:
     return list(materials.values())
 
 
-def build_node_sections(fbx_name: str, objects: list[bpy.types.Object]) -> list[tuple[str, list[tuple[str, str]]]]:
-    """Returns the [model_FBX: ...] sections, named the way ksEditor names FBX nodes."""
+def build_node_sections_steps(fbx_name: str, objects: list[bpy.types.Object]) -> Iterator[float]:
+    """Returns the [model_FBX: ...] sections as (name, values), named the way ksEditor names FBX nodes."""
     exported = { obj.name for obj in objects if is_exported(obj) }
     sections = [(f'model_FBX: {fbx_name}', [('ACTIVE', '1'), ('PRIORITY', '0')])]
 
-    def walk(obj: bpy.types.Object, parent_path: str):
+    def walk(obj: bpy.types.Object, parent_path: str) -> Iterator[None]:
         path = f'{parent_path}_{obj.name}'
         sections.append((f'model_FBX: {path}', [('ACTIVE', '1'), ('PRIORITY', str(obj.assettoCorsa.layer))]))
         if obj.type != 'EMPTY':
@@ -173,13 +173,17 @@ def build_node_sections(fbx_name: str, objects: list[bpy.types.Object]) -> list[
             else:
                 for i in range(count):
                     sections.append((f'model_FBX: {mesh_path}_SUB{i}', node_flags(obj)))
+        yield
         for child in sorted(obj.children, key=lambda c: c.name):
             if child.name in exported:
-                walk(child, path)
+                yield from walk(child, path)
 
     roots = [obj for obj in objects if obj.name in exported and (not obj.parent or obj.parent.name not in exported)]
+    done = 0
     for obj in sorted(roots, key=lambda o: o.name):
-        walk(obj, fbx_name)
+        for _ in walk(obj, fbx_name):
+            done += 1
+            yield done / len(exported)
     return sections
 
 
@@ -200,18 +204,19 @@ def read_existing(filepath: str) -> tuple[dict[str, list[tuple[str, str]]], dict
     return by_name, nodes
 
 
-def write_fbx_ini(
+def write_fbx_ini_steps(
     filepath: str,
     objects: list[bpy.types.Object],
     keep_existing: bool = True
-) -> tuple[str, list[str]]:
-    """Writes the fbx.ini. Returns a summary message and warnings."""
+) -> Iterator[float]:
+    """Writes the fbx.ini, yields the progress (0-1). Returns a summary message and warnings."""
+    yield 0.0
     base = os.path.basename(filepath)
     fbx_name = base[:-4] if base.lower().endswith('.fbx.ini') else os.path.splitext(base)[0] + '.fbx'
 
     existing_materials, existing_nodes = read_existing(filepath) if keep_existing else ({}, {})
     materials = get_materials(objects)
-    nodes = build_node_sections(fbx_name, objects)
+    nodes = yield from build_node_sections_steps(fbx_name, objects)
     warnings: list[str] = []
     kept = 0
 

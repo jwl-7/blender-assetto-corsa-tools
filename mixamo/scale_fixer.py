@@ -17,16 +17,20 @@ def fix_scale(obj: bpy.types.Object) -> str:
         scaled_count = 0
 
         # scale
-        for bag in get_channelbags(action):
-            for fc in bag.fcurves:
-                if 'location' in fc.data_path:
-                    axis = fc.array_index
-                    factor = initial_scale[axis]
-                    for kp in fc.keyframe_points:
-                        kp.co[1] *= factor
-                        kp.handle_left[1] *= factor
-                        kp.handle_right[1] *= factor
-                        scaled_count += 1
+        window_manager = bpy.context.window_manager
+        fcurves = [fc for bag in get_channelbags(action) for fc in bag.fcurves]
+        window_manager.progress_begin(0, 100)
+        for i, fc in enumerate(fcurves):
+            window_manager.progress_update(100 * i // len(fcurves))
+            if 'location' in fc.data_path:
+                axis = fc.array_index
+                factor = initial_scale[axis]
+                for kp in fc.keyframe_points:
+                    kp.co[1] *= factor
+                    kp.handle_left[1] *= factor
+                    kp.handle_right[1] *= factor
+                    scaled_count += 1
+        window_manager.progress_end()
 
         msg = f'Scaled {scaled_count} location keyframes for {obj.name}.'
     else:

@@ -1,5 +1,6 @@
 import bpy
 from bpy.props import BoolProperty, StringProperty
+from typing import ClassVar
 
 
 class ReportOperator(bpy.types.Operator):
@@ -19,6 +20,7 @@ class ReportOperator(bpy.types.Operator):
         return { 'FINISHED' }
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set:
+        CopyClipboardButtonOperator.copied = False
         self.execute(context)
         return context.window_manager.invoke_popup(self, width=600)
 
@@ -33,7 +35,11 @@ class ReportOperator(bpy.types.Operator):
             line = line.replace('\t', ' ' * 4)
             row.label(text=line)
         row = self.layout.row()
-        row.operator('ac.report_clipboard').content = self.message
+        if CopyClipboardButtonOperator.copied:
+            row.alert = False
+            row.operator('ac.report_clipboard', text='Copied!', icon='CHECKMARK', depress=True).content = self.message
+        else:
+            row.operator('ac.report_clipboard', icon='COPYDOWN').content = self.message
 
 
 class CopyClipboardButtonOperator(bpy.types.Operator):
@@ -42,9 +48,15 @@ class CopyClipboardButtonOperator(bpy.types.Operator):
     bl_label = 'Copy to clipboard'
 
     content: StringProperty()
+    copied: ClassVar[bool] = False  # shown on the button until the next report
 
     def execute(self, context: bpy.types.Context) -> set:
         context.window_manager.clipboard = self.content
+        CopyClipboardButtonOperator.copied = True
+        popup = getattr(context, 'region_popup', None)
+        if popup:
+            popup.tag_refresh_ui()
+        self.report({ 'INFO' }, 'Copied to clipboard')
         return { 'FINISHED' }
 
     def invoke(self, context: bpy.types.Context, event: bpy.types.Event) -> set:

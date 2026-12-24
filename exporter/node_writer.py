@@ -3,7 +3,7 @@ import re
 import bpy
 import bmesh
 from math import radians
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Iterator
 from mathutils import Matrix, Vector
 from .exporter_utils import (
     compile_name_matches,
@@ -74,13 +74,26 @@ class NodeWriter(KN5Writer):
                 return True
         return False
 
-    def write(self):
+    def write_steps(self) -> Iterator[float]:
+        """Writes all nodes, yields the progress (0-1) after every object."""
+        objects: list[bpy.types.Object] = sorted(self.context.blend_data.objects, key=lambda k: len(k.children))
+        total: int = sum(self._object_cost(obj) for obj in objects)
+        done: int = 0
         self._write_base_node(None, 'BlenderFile')
-        for obj in sorted(self.context.blend_data.objects, key=lambda k: len(k.children)):
-            if not obj.parent:
-                self._write_object(obj)
+        for root in objects:
+            if root.parent:
+                continue
+            for obj in self._write_object(root):
+                done += self._object_cost(obj)
+                yield done / total
 
-    def _write_object(self, obj: bpy.types.Object):
+    @staticmethod
+    def _object_cost(obj: bpy.types.Object) -> int:
+        """Rough share of the export time, most of it goes into the face corners."""
+        return 20 + (len(obj.data.loops) if obj.type == 'MESH' else 0)
+
+    def _write_object(self, obj: bpy.types.Object) -> Iterator[bpy.types.Object]:
+        """Writes an object and its children, yields every object once it is written."""
         if not obj.name.startswith('__'):
             if obj.type == 'MESH' and self._is_ac_object(obj.name):
                 self._write_ac_mesh_node(obj)
@@ -90,8 +103,9 @@ class NodeWriter(KN5Writer):
                 self._write_mesh_node(obj)
             else:
                 self._write_base_node(obj, obj.name)
+            yield obj
             for child in obj.children:
-                self._write_object(child)
+                yield from self._write_object(child)
 
     def _any_child_is_mesh(self, obj: bpy.types.Object) -> bool:
         for child in obj.children:
@@ -236,12 +250,18 @@ class NodeWriter(KN5Writer):
 
         try:
             mesh_copy.calc_loop_triangles()
-            mesh_copy.calc_tangents()
+            # tangents need a UV map, meshes without one get generated UVs and any tangent along the surface
+            has_uvs: bool = len(mesh_copy.uv_layers) > 0
+            if has_uvs:
+                mesh_copy.calc_tangents()
             mesh_vertices: list[bpy.types.MeshVertex] = mesh_copy.vertices[:]
             mesh_loops: list[bpy.types.MeshLoop] = mesh_copy.loops[:]
             mesh_triangles: list[bpy.types.MeshLoopTriangle] = mesh_copy.loop_triangles[:]
             uv_layer: bpy.types.MeshUVLoopLayer | None = mesh_copy.uv_layers.active
             matrix: Matrix = obj.matrix_world
+            # vertices are written in world space, so normals and tangents need the object's rotation too
+            rotation: Matrix = matrix.to_3x3()
+            normal_matrix: Matrix = rotation.inverted_safe().transposed()
 
             if not mesh_copy.materials:
                 raise Exception(f"Object '{obj.name}' has no material assigned")
@@ -264,8 +284,9 @@ class NodeWriter(KN5Writer):
                         loop: bpy.types.MeshLoop = mesh_loops[loop_index]
                         local_position: Vector = matrix @ mesh_vertices[loop.vertex_index].co
                         converted_position: Vector = convert_vector3(local_position)
-                        converted_normal: Vector = convert_vector3(loop.normal)
-                        converted_tangent: Vector = convert_vector3(loop.tangent)
+                        converted_normal: Vector = convert_vector3((normal_matrix @ loop.normal).normalized())
+                        converted_tangent: Vector = convert_vector3((
+                            rotation @ (loop.tangent if has_uvs else loop.normal.orthogonal())).normalized())
 
                         uv: tuple = (0, 0)
                         if uv_layer:
@@ -320,8 +341,8 @@ class NodeWriter(KN5Writer):
         co: Vector
     ) -> tuple:
         size: Vector = obj.dimensions
-        x: float = co[0] / size[0]
-        y: float = co[1] / size[1]
+        x: float = co[0] / (size[0] or 1.0)
+        y: float = co[1] / (size[1] or 1.0)
         mat: bpy.types.Material = mesh.materials[material_id]
         texture_node: bpy.types.ShaderNodeTexImage | None = get_active_material_texture_slot(mat)
         if texture_node:

@@ -10,9 +10,10 @@ import subprocess
 import tempfile
 import bpy
 import numpy as np
-from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor, wait
+from typing import Any, Iterator
 from ..exporter import fbxini_writer
+from ..utils.progress import scale_steps
 
 DEFAULT_NVTT_PATH = r'C:\Program Files\NVIDIA Corporation\NVIDIA Texture Tools\nvtt_export.exe'
 DDS_FORMAT = 'bc3'
@@ -71,12 +72,14 @@ def solid_color_source(name: str, color: tuple[float, ...], temp_dir: str) -> st
     return temp_path
 
 
-def collect_jobs(objects: list[bpy.types.Object], texture_dir: str, temp_dir: str, force: bool) -> tuple[list, int]:
-    """Returns ((source, destination) jobs, skipped count) for every texture the scene's materials use."""
+def collect_jobs_steps(objects: list[bpy.types.Object], texture_dir: str, temp_dir: str, force: bool) -> Iterator[float]:
+    """Yields the progress (0-1). Returns ((source, destination) jobs, skipped count) for every texture the scene's materials use."""
     jobs: dict[str, str] = {}
     skipped = 0
 
-    for material in fbxini_writer.get_materials(objects):
+    materials = fbxini_writer.get_materials(objects)
+    for i, material in enumerate(materials):
+        yield i / len(materials)
         if material.name == fbxini_writer.AC_OBJECT_MATERIAL:
             continue
 
@@ -120,8 +123,15 @@ def convert(nvtt_path: str, source: str, dest: str) -> str | None:
     return None
 
 
-def convert_textures(nvtt_path: str, objects: list[bpy.types.Object], output_dir: str, force: bool) -> tuple[str, list[str]]:
-    """Converts the scene's textures into <output_dir>/texture. Returns a summary message and errors."""
+def convert_textures_steps(
+    nvtt_path: str,
+    objects: list[bpy.types.Object],
+    output_dir: str,
+    force: bool
+) -> Iterator[float]:
+    """Converts the scene's textures into <output_dir>/texture, yields the progress (0-1).
+    Returns a summary message and errors."""
+    yield 0.0
     if not os.path.isfile(nvtt_path):
         raise FileNotFoundError(
             f'nvtt_export.exe not found at:\n{nvtt_path}\n\n'
@@ -131,9 +141,17 @@ def convert_textures(nvtt_path: str, objects: list[bpy.types.Object], output_dir
     os.makedirs(texture_dir, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix='ac_dds_') as temp_dir:
-        jobs, skipped = collect_jobs(objects, texture_dir, temp_dir, force)
+        jobs, skipped = yield from scale_steps(collect_jobs_steps(objects, texture_dir, temp_dir, force), 0.0, 0.2)
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-            results = list(pool.map(lambda job: convert(nvtt_path, *job), jobs))
+            futures = [pool.submit(convert, nvtt_path, *job) for job in jobs]
+            try:
+                pending = set(futures)
+                while pending:
+                    done, pending = wait(pending, timeout=0.05)
+                    yield 1.0 - 0.8 * len(pending) / len(jobs)
+            finally:
+                pool.shutdown(cancel_futures=True)
+            results = [future.result() for future in futures]
 
     errors = [r for r in results if r]
     msg = f'Converted {len(jobs) - len(errors)} texture(s) to {texture_dir}'

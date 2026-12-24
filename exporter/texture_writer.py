@@ -1,5 +1,5 @@
 import os
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Iterator
 import bpy
 from .kn5_writer import KN5Writer
 from .exporter_utils import get_all_texture_nodes
@@ -28,15 +28,16 @@ class TextureWriter(KN5Writer):
         self._fill_available_image_textures()
         self._fill_textures_from_settings()
 
-    def write(self):
-        """Writes all available textures to the KN5 file."""
+    def write_steps(self) -> Iterator[float]:
+        """Writes all available textures to the KN5 file, yields the progress (0-1) after every texture."""
         self.write_int(len(self.available_textures))
-        for texture_name, _position in sorted(self.texture_positions.items(), key=lambda k: k[1]):
+        for texture_name, position in sorted(self.texture_positions.items(), key=lambda k: k[1]):
             entry: Any = self.available_textures[texture_name]
             if isinstance(entry, dict):
                 self._write_texture_from_disk(texture_name, entry['path'])
             else:
                 self._write_texture(entry)
+            yield (position + 1) / len(self.texture_positions)
 
     def _write_texture(self, texture: bpy.types.ShaderNodeTexImage):
         """Writes a texture node directly from the Blender data."""

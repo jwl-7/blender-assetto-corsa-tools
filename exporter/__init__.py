@@ -1,10 +1,9 @@
-import traceback
 import os
 import bpy
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Iterator
 from bpy.props import BoolProperty, EnumProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper
-from .exporter_utils import read_settings
+from .exporter_utils import open_for_export, read_settings
 from .kn5_writer import KN5Writer
 from .texture_writer import TextureWriter
 from .material_writer import MaterialWriter
@@ -12,6 +11,7 @@ from .node_writer import NodeWriter
 from .ksanim_writer import KSAnimWriter, KNHWriter
 from ..utils.constants import KN5_HEADER_BYTES
 from ..utils import register_recursive, unregister_recursive
+from ..utils.progress import run_with_progress, scale_steps
 
 
 class KN5FileWriter(KN5Writer):
@@ -30,16 +30,18 @@ class KN5FileWriter(KN5Writer):
         self.filepath: str = filepath
         self.file_version: int = 5
 
-    def write(self):
+    def write_steps(self) -> Iterator[float]:
+        """Writes the file, yields the progress (0-1)."""
         self.file.write(KN5_HEADER_BYTES)
         self.write_uint(self.file_version)
-        TextureWriter(
+        texture_writer: TextureWriter = TextureWriter(
             self.file,
             self.context,
             self.settings,
             self.filepath,
             self.warnings
-        ).write()
+        )
+        yield from scale_steps(texture_writer.write_steps(), 0.0, 0.05)
 
         material_writer: MaterialWriter = MaterialWriter(
             self.file,
@@ -49,13 +51,58 @@ class KN5FileWriter(KN5Writer):
         )
         material_writer.write()
 
-        NodeWriter(
+        node_writer: NodeWriter = NodeWriter(
             self.file,
             self.context,
             self.settings,
             self.warnings,
             material_writer
-        ).write()
+        )
+        yield from scale_steps(node_writer.write_steps(), 0.05, 1.0)
+
+
+def export_kn5_steps(context: bpy.types.Context, filepath: str) -> Iterator[float]:
+    """Exports the scene to a KN5 file, returns the warnings."""
+    warnings: list[str] = []
+    yield 0.0
+    with open_for_export(filepath) as f:
+        settings: dict[str, Any] = read_settings(filepath)
+        yield from KN5FileWriter(f, context, settings, filepath, warnings).write_steps()
+    return warnings
+
+
+def export_ksanim_steps(
+    context: bpy.types.Context,
+    filepath: str,
+    selection_type: str,
+    reverse_animation: bool,
+    export_base_pos: bool,
+    fix_bone_rotation: bool
+) -> Iterator[float]:
+    """Exports the animation (or only the base pose) to a file, returns the warnings."""
+    warnings: list[str] = []
+    yield 0.0
+    with open_for_export(filepath) as f:
+        if export_base_pos:
+            KNHWriter(f, context, filepath, selection_type, fix_bone_rotation, warnings).write()
+        else:
+            yield from KSAnimWriter(
+                f, context, filepath, selection_type, reverse_animation, fix_bone_rotation, warnings
+            ).write_steps()
+    return warnings
+
+
+def report_success(warnings: list[str]):
+    bpy.ops.ac.report_message(
+        'INVOKE_DEFAULT',
+        is_error=False,
+        title='Exported successfully',
+        message=os.linesep.join(warnings) if warnings else 'Export completed successfully.'
+    )
+
+
+def report_failure(error: str):
+    bpy.ops.ac.report_message('INVOKE_DEFAULT', is_error=True, title='Export failed', message=error)
 
 
 class ExportKN5(bpy.types.Operator, ExportHelper):
@@ -65,35 +112,13 @@ class ExportKN5(bpy.types.Operator, ExportHelper):
     filename_ext = '.kn5'
 
     def execute(self, context: bpy.types.Context) -> set:
-        warnings: list[str] = []
-        try:
-            with open(self.filepath, 'wb') as f:
-                settings: dict[str, Any] = read_settings(self.filepath)
-                KN5FileWriter(
-                    f,
-                    context,
-                    settings,
-                    self.filepath,
-                    warnings
-                ).write()
-                bpy.ops.ac.report_message(
-                    'INVOKE_DEFAULT',
-                    is_error=False,
-                    title='Exported successfully',
-                    message=os.linesep.join(warnings) if warnings else 'Export completed successfully.'
-                )
-        except Exception:
-            error: str = traceback.format_exc()
-            try:
-                os.remove(self.filepath)
-            except OSError:
-                pass
-            bpy.ops.ac.report_message(
-                'INVOKE_DEFAULT',
-                is_error=True,
-                title='Export failed',
-                message=error
-            )
+        run_with_progress(
+            context,
+            f'Exporting {os.path.basename(self.filepath)}',
+            export_kn5_steps(context, self.filepath),
+            report_success,
+            report_failure
+        )
         return { 'FINISHED' }
 
 
@@ -125,46 +150,20 @@ class ExportKSAnim(bpy.types.Operator, ExportHelper):
         layout.prop(self, 'fix_bone_rotation')
 
     def execute(self, context: bpy.types.Context) -> set:
-        warnings: list[str] = []
-        try:
-            with open(self.filepath, 'wb') as f:
-                if self.export_base_pos:
-                    KNHWriter(
-                        f,
-                        context,
-                        self.filepath,
-                        self.selection_type,
-                        self.fix_bone_rotation,
-                        warnings
-                    ).write()
-                else:
-                    KSAnimWriter(
-                        f,
-                        context,
-                        self.filepath,
-                        self.selection_type,
-                        self.reverse_animation,
-                        self.fix_bone_rotation,
-                        warnings
-                    ).write()
-            bpy.ops.ac.report_message(
-                'INVOKE_DEFAULT',
-                is_error=False,
-                title='Exported successfully',
-                message=os.linesep.join(warnings) if warnings else 'Export completed successfully.'
-            )
-        except Exception:
-            error: str = traceback.format_exc()
-            try:
-                os.remove(self.filepath)
-            except OSError:
-                pass
-            bpy.ops.ac.report_message(
-                'INVOKE_DEFAULT',
-                is_error=True,
-                title='Export failed',
-                message=error
-            )
+        run_with_progress(
+            context,
+            f'Exporting {os.path.basename(self.filepath)}',
+            export_ksanim_steps(
+                context,
+                self.filepath,
+                self.selection_type,
+                self.reverse_animation,
+                self.export_base_pos,
+                self.fix_bone_rotation
+            ),
+            report_success,
+            report_failure
+        )
         return { 'FINISHED' }
 
 

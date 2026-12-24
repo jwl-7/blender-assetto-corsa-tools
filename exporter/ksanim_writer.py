@@ -1,7 +1,7 @@
 import bpy
 import mathutils
 import math
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Iterator
 from .kn5_writer import KN5Writer
 
 DRIVER_BONES: set[str] = {
@@ -108,7 +108,8 @@ class KSAnimWriter(KN5Writer):
         scale = list(sc)
         self.objects[bone.name]['frames'].append(rotation + position + scale)
 
-    def write(self):
+    def write_steps(self) -> Iterator[float]:
+        """Writes the file, yields the progress (0-1) after every frame."""
         scene: bpy.types.Scene = self.context.scene
         layer: bpy.types.ViewLayer = self.context.view_layer
         context_objects: list[bpy.types.Object] = []
@@ -141,7 +142,7 @@ class KSAnimWriter(KN5Writer):
 
         rnge: range = range(frame_end, frame_start - 1, -1) if self.reverse_animation else range(frame_start, frame_end + 1)
 
-        for f in rnge:
+        for i, f in enumerate(rnge):
             scene.frame_set(f)
             layer.update()
             for obj in context_objects:
@@ -152,6 +153,7 @@ class KSAnimWriter(KN5Writer):
                     self._add_frame(obj)
             for bone in context_bones:
                 self._add_bone_frame(bone)
+            yield (i + 1) / len(rnge)
 
         self.write_uint(2)
         self.write_uint(len(self.objects))

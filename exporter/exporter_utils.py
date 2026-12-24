@@ -2,9 +2,23 @@ import os
 import re
 import bpy
 import glob
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, BinaryIO, Iterator
 from mathutils import Matrix, Quaternion, Vector
 from ..importer.fbxini_reader import read_fbx_ini
+
+
+@contextmanager
+def open_for_export(filepath: str) -> Iterator[BinaryIO]:
+    """Opens a temporary file that replaces filepath once it is complete, a failed or canceled export changes nothing."""
+    temp_path: str = filepath + '.tmp'
+    try:
+        with open(temp_path, 'wb') as f:
+            yield f
+        os.replace(temp_path, filepath)
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
 
 
 def convert_matrix(in_matrix: Matrix) -> Matrix:

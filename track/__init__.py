@@ -1,13 +1,14 @@
 """Track tools for Assetto Corsa: AC objects and FBX export for ksEditor."""
 
 import os
-import traceback
 import bpy
 from bpy.props import BoolProperty, FloatProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper
+from typing import Iterator
 from . import ac_objects, fbx_exporter, texture_converter
 from ..exporter import fbxini_writer
 from ..utils import register_recursive, unregister_recursive
+from ..utils.progress import run_with_progress, scale_steps
 
 ADDON_PACKAGE = __package__.rpartition('.')[0]
 
@@ -109,6 +110,30 @@ class CreateTiming(bpy.types.Operator):
         return { 'FINISHED' }
 
 
+def export_track_steps(
+    context: bpy.types.Context,
+    filepath: str,
+    objects: list[bpy.types.Object],
+    use_selection: bool,
+    write_fbx_ini: bool
+) -> Iterator[float]:
+    """Exports the FBX and its fbx.ini, returns the report message."""
+    warnings = ac_objects.validate(objects)
+    ini_msg = ''
+    yield from scale_steps(fbx_exporter.export_fbx_steps(context, filepath, use_selection), 0.0, 0.95)
+    if write_fbx_ini:
+        ini_msg, ini_warnings = yield from scale_steps(
+            fbxini_writer.write_fbx_ini_steps(filepath + '.ini', objects), 0.95, 1.0)
+        warnings += ini_warnings
+
+    lines = [f'Exported to {filepath}']
+    if ini_msg:
+        lines += ['', ini_msg]
+    if warnings:
+        lines += ['', 'Warnings:'] + [f'\t{w}' for w in warnings]
+    return os.linesep.join(lines)
+
+
 class ExportTrackFBX(bpy.types.Operator, ExportHelper):
     """Export to FBX with the settings ksEditor expects for tracks"""
     bl_idname = 'track.export_fbx'
@@ -128,26 +153,15 @@ class ExportTrackFBX(bpy.types.Operator, ExportHelper):
 
     def execute(self, context: bpy.types.Context) -> set:
         objects = list(context.selected_objects if self.use_selection else context.scene.objects)
-        warnings = ac_objects.validate(objects)
-        ini_msg = ''
-
-        try:
-            if context.mode != 'OBJECT':
-                bpy.ops.object.mode_set(mode='OBJECT')
-            fbx_exporter.export_fbx(context, self.filepath, self.use_selection)
-            if self.write_fbx_ini:
-                ini_msg, ini_warnings = fbxini_writer.write_fbx_ini(self.filepath + '.ini', objects)
-                warnings += ini_warnings
-        except Exception:
-            report('Export failed', traceback.format_exc(), is_error=True)
-            return { 'CANCELLED' }
-
-        lines = [f'Exported to {self.filepath}']
-        if ini_msg:
-            lines += ['', ini_msg]
-        if warnings:
-            lines += ['', 'Warnings:'] + [f'\t{w}' for w in warnings]
-        report('Exported successfully', os.linesep.join(lines))
+        if context.mode != 'OBJECT':
+            bpy.ops.object.mode_set(mode='OBJECT')
+        run_with_progress(
+            context,
+            f'Exporting {os.path.basename(self.filepath)}',
+            export_track_steps(context, self.filepath, objects, self.use_selection, self.write_fbx_ini),
+            lambda msg: report('Exported successfully', msg),
+            lambda error: report('Export failed', error, is_error=True)
+        )
         return { 'FINISHED' }
 
 
@@ -164,21 +178,38 @@ class GenerateFBXINI(bpy.types.Operator, ExportHelper):
         description='Materials and nodes already in the file keep their values, only new ones are generated',
         default=True)
 
+    def check(self, context: bpy.types.Context) -> bool:
+        # ExportHelper only strips '.ini' before adding '.fbx.ini', which gives '<name>.fbx.fbx.ini'
+        name = self.filepath
+        while name.lower().endswith(('.ini', '.fbx')):
+            name = name[:-4]
+        if not os.path.basename(name):
+            return False
+        filepath = name + self.filename_ext
+        changed = filepath != self.filepath
+        self.filepath = filepath
+        return changed
+
     def draw(self, context: bpy.types.Context):
         self.layout.prop(self, 'use_selection')
         self.layout.prop(self, 'keep_existing')
 
     def execute(self, context: bpy.types.Context) -> set:
         objects = list(context.selected_objects if self.use_selection else context.scene.objects)
-        try:
-            msg, warnings = fbxini_writer.write_fbx_ini(self.filepath, objects, self.keep_existing)
-        except Exception:
-            report('fbx.ini failed', traceback.format_exc(), is_error=True)
-            return { 'CANCELLED' }
 
-        if warnings:
-            msg += os.linesep.join(['', '', 'Warnings:'] + [f'\t{w}' for w in warnings])
-        report('fbx.ini generated', msg)
+        def on_success(result: tuple[str, list[str]]):
+            msg, warnings = result
+            if warnings:
+                msg += os.linesep.join(['', '', 'Warnings:'] + [f'\t{w}' for w in warnings])
+            report('fbx.ini generated', msg)
+
+        run_with_progress(
+            context,
+            f'Generating {os.path.basename(self.filepath)}',
+            fbxini_writer.write_fbx_ini_steps(self.filepath, objects, self.keep_existing),
+            on_success,
+            lambda error: report('fbx.ini failed', error, is_error=True)
+        )
         return { 'FINISHED' }
 
 
@@ -212,16 +243,21 @@ Materials without an image texture get a solid color texture named after the mat
         addon = context.preferences.addons.get(ADDON_PACKAGE)
         nvtt_path = addon.preferences.nvtt_path if addon else texture_converter.DEFAULT_NVTT_PATH
         objects = list(context.selected_objects if self.use_selection else context.scene.objects)
-        try:
-            msg, errors = texture_converter.convert_textures(
-                bpy.path.abspath(nvtt_path), objects, bpy.path.abspath(self.directory), self.force)
-        except Exception:
-            report('DDS conversion failed', traceback.format_exc(), is_error=True)
-            return { 'CANCELLED' }
 
-        if errors:
-            msg += os.linesep.join(['', '', 'Errors:'] + [f'\t{e}' for e in errors])
-        report('DDS conversion', msg, is_error=bool(errors))
+        def on_success(result: tuple[str, list[str]]):
+            msg, errors = result
+            if errors:
+                msg += os.linesep.join(['', '', 'Errors:'] + [f'\t{e}' for e in errors])
+            report('DDS conversion', msg, is_error=bool(errors))
+
+        run_with_progress(
+            context,
+            'Converting textures to DDS',
+            texture_converter.convert_textures_steps(
+                bpy.path.abspath(nvtt_path), objects, bpy.path.abspath(self.directory), self.force),
+            on_success,
+            lambda error: report('DDS conversion failed', error, is_error=True)
+        )
         return { 'FINISHED' }
 
 
